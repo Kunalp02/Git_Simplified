@@ -3,15 +3,17 @@ import 'package:flutter/foundation.dart';
 import '../models/app_settings.dart';
 import '../models/transaction.dart';
 import '../services/database_service.dart';
-import '../services/sms_sync_service.dart';
+import '../services/sync_service.dart';
 
 class AppState extends ChangeNotifier {
   final DatabaseService _db = DatabaseService.instance;
-  final SmsSyncService _sync = SmsSyncService.instance;
+  final SyncService _sync = SyncService.instance;
 
   bool loading = false;
   String? error;
   int lastImportedCount = 0;
+  bool notificationAccessGranted = false;
+  bool smsPermissionGranted = false;
   AppSettings settings = const AppSettings();
   List<Transaction> transactions = [];
   double todayTotal = 0;
@@ -21,20 +23,34 @@ class AppState extends ChangeNotifier {
 
   Future<void> initialize() async {
     settings = await _sync.loadSettings();
-    if (await _sync.hasSmsPermission()) {
+    await _refreshPermissionStatus();
+
+    await _sync.startNotificationListener(
+      onImported: () => refresh(silent: true),
+    );
+
+    if (notificationAccessGranted || smsPermissionGranted) {
       try {
-        lastImportedCount = await _sync.syncSms();
+        lastImportedCount = await _sync.syncAll();
       } catch (e) {
         error = e.toString();
       }
     }
+
     await refresh();
   }
 
-  Future<void> refresh() async {
-    loading = true;
-    error = null;
-    notifyListeners();
+  Future<void> _refreshPermissionStatus() async {
+    notificationAccessGranted = await _sync.hasNotificationPermission();
+    smsPermissionGranted = await _sync.hasSmsPermission();
+  }
+
+  Future<void> refresh({bool silent = false}) async {
+    if (!silent) {
+      loading = true;
+      error = null;
+      notifyListeners();
+    }
 
     try {
       final now = DateTime.now();
@@ -53,25 +69,65 @@ class AppState extends ChangeNotifier {
       error = e.toString();
     }
 
-    loading = false;
+    if (!silent) {
+      loading = false;
+      notifyListeners();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshTrackingStatus() async {
+    await _refreshPermissionStatus();
+    if (notificationAccessGranted) {
+      await _sync.startNotificationListener(onImported: () => refresh(silent: true));
+    }
     notifyListeners();
   }
 
-  Future<void> syncSms() async {
+  Future<void> requestNotificationAccess() async {
+    await _sync.openNotificationSettings();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    await _refreshPermissionStatus();
+    if (notificationAccessGranted) {
+      await _sync.startNotificationListener(onImported: () => refresh(silent: true));
+      await _sync.syncAll();
+    }
+    notifyListeners();
+  }
+
+  Future<void> syncAll() async {
     loading = true;
     error = null;
     notifyListeners();
 
     try {
-      final granted = await _sync.requestSmsPermission();
-      if (!granted) {
-        error = 'SMS permission is required to auto-track UPI payments.';
+      await _refreshPermissionStatus();
+
+      if (!notificationAccessGranted && !smsPermissionGranted) {
+        error = 'Enable Notification Access (recommended) or SMS permission in Settings.';
         loading = false;
         notifyListeners();
         return;
       }
 
-      lastImportedCount = await _sync.syncSms();
+      lastImportedCount = await _sync.syncAll();
+      await refresh();
+    } catch (e) {
+      error = e.toString();
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> clearAllHistory() async {
+    loading = true;
+    error = null;
+    notifyListeners();
+
+    try {
+      await _sync.clearAllHistory();
+      lastImportedCount = 0;
       await refresh();
     } catch (e) {
       error = e.toString();

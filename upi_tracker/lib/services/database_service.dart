@@ -45,15 +45,37 @@ class DatabaseService {
     );
   }
 
-  Future<bool> existsByRawSms(String rawSms) async {
+  Future<bool> existsByDedupeKey(String key) async {
     final db = await database;
     final rows = await db.query(
       'transactions',
       where: 'raw_sms = ?',
-      whereArgs: [rawSms],
+      whereArgs: [key],
       limit: 1,
     );
     return rows.isNotEmpty;
+  }
+
+  Future<bool> existsNearDuplicate(
+    double amount,
+    DateTime date, {
+    Duration window = const Duration(minutes: 15),
+  }) async {
+    final db = await database;
+    final start = date.millisecondsSinceEpoch - window.inMilliseconds;
+    final end = date.millisecondsSinceEpoch + window.inMilliseconds;
+    final rows = await db.query(
+      'transactions',
+      where: 'amount = ? AND sms_date >= ? AND sms_date <= ?',
+      whereArgs: [amount, start, end],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<void> clearAllTransactions() async {
+    final db = await database;
+    await db.delete('transactions');
   }
 
   Future<int> insertTransaction(Transaction transaction) async {

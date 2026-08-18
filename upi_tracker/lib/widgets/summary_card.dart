@@ -233,7 +233,7 @@ class HeroSpendCard extends StatelessWidget {
                     )
                   : const Icon(Icons.sync_rounded, size: 20),
               label: Text(
-                importedCount > 0 ? 'Sync SMS (+$importedCount)' : 'Sync SMS',
+                importedCount > 0 ? 'Sync now (+$importedCount)' : 'Sync now',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),

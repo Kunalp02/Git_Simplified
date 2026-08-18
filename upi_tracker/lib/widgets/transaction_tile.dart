@@ -129,6 +129,8 @@ class _TransactionTileState extends State<TransactionTile> {
                                     ),
                               ),
                             ),
+                            const SizedBox(width: 6),
+                            _SourceBadge(source: widget.transaction.source),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
@@ -165,6 +167,38 @@ class _TransactionTileState extends State<TransactionTile> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SourceBadge extends StatelessWidget {
+  final String source;
+
+  const _SourceBadge({required this.source});
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, color) = switch (source) {
+      'notification' => ('Notif', AppColors.primary),
+      'sms' => ('SMS', const Color(0xFF8B5CF6)),
+      'manual' => ('Manual', AppColors.accent),
+      _ => ('', AppColors.textMuted),
+    };
+    if (label.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+              fontSize: 10,
+            ),
       ),
     );
   }

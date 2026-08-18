@@ -113,6 +113,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
     merchantController.dispose();
   }
 
+  Future<void> _confirmClearHistory(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Clear all history?'),
+        content: const Text(
+          'This permanently deletes every transaction on this device. Budget settings are kept. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Clear everything'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      final appState = context.read<AppState>();
+      await appState.clearAllHistory();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('All transaction history cleared')),
+        );
+      }
+    }
+  }
+
   Widget _settingsTile({
     required IconData icon,
     required String title,
@@ -215,14 +246,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         const SizedBox(height: 24),
-        SectionHeader(title: 'Quick actions'),
+        SectionHeader(title: 'Tracking sources'),
+        const SizedBox(height: 12),
+        GlassCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              _PermissionRow(
+                icon: Icons.notifications_active_rounded,
+                label: 'Notification access',
+                enabled: state.notificationAccessGranted,
+                recommended: true,
+              ),
+              const Divider(height: 20),
+              _PermissionRow(
+                icon: Icons.sms_rounded,
+                label: 'SMS permission',
+                enabled: state.smsPermissionGranted,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Notifications from GPay, PhonePe, Paytm are the primary source. SMS is used as backup for bank messages.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                      height: 1.4,
+                    ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 12),
         _settingsTile(
-          icon: Icons.sms_rounded,
-          title: 'Sync SMS now',
-          subtitle: 'Import UPI payments from your inbox',
+          icon: Icons.notifications_active_rounded,
+          title: 'Enable notification access',
+          subtitle: 'Required for automatic UPI tracking (recommended)',
           iconColor: AppColors.primary,
-          onTap: state.loading ? () {} : state.syncSms,
+          onTap: state.requestNotificationAccess,
+        ),
+        const SizedBox(height: 10),
+        _settingsTile(
+          icon: Icons.sync_rounded,
+          title: 'Sync now',
+          subtitle: 'Refresh from notifications + SMS inbox',
+          iconColor: const Color(0xFF8B5CF6),
+          onTap: state.loading ? () {} : state.syncAll,
         ),
         const SizedBox(height: 10),
         _settingsTile(
@@ -233,6 +300,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onTap: _addManualTransaction,
         ),
         const SizedBox(height: 24),
+        SectionHeader(title: 'Data'),
+        const SizedBox(height: 12),
+        _settingsTile(
+          icon: Icons.delete_forever_rounded,
+          title: 'Clear all history',
+          subtitle: 'Erase every transaction and start fresh',
+          iconColor: AppColors.danger,
+          onTap: () => _confirmClearHistory(context),
+        ),
+        const SizedBox(height: 24),
         GlassCard(
           padding: const EdgeInsets.all(16),
           child: Row(
@@ -241,7 +318,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'Your data stays on this device. We only parse payment SMS — OTPs and promos are ignored.',
+                  'Data stays on your device. We parse payment notifications and SMS only — OTPs and promos are ignored.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppColors.textSecondary,
                         height: 1.4,
@@ -249,6 +326,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PermissionRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool enabled;
+  final bool recommended;
+
+  const _PermissionRow({
+    required this.icon,
+    required this.label,
+    required this.enabled,
+    this.recommended = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, color: enabled ? AppColors.accent : AppColors.textMuted, size: 22),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+              if (recommended)
+                Text(
+                  'Recommended',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AppColors.primary),
+                ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: enabled ? AppColors.accentSoft : AppColors.dangerSoft,
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: Text(
+            enabled ? 'On' : 'Off',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+              color: enabled ? const Color(0xFF047857) : AppColors.danger,
+            ),
           ),
         ),
       ],

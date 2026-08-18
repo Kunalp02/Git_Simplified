@@ -16,7 +16,7 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _index = 0;
 
   static const _destinations = [
@@ -25,6 +25,25 @@ class _MainShellState extends State<MainShell> {
     _NavItem(Icons.insights_rounded, Icons.insights_outlined, 'Insights'),
     _NavItem(Icons.tune_rounded, Icons.tune_outlined, 'Settings'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      context.read<AppState>().refreshTrackingStatus();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

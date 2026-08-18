@@ -389,6 +389,14 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  smart_notification_listener:
+    dependency: "direct main"
+    description:
+      name: smart_notification_listener
+      sha256: "18417a00b9a591408480ccf5119866dcd679fe3db6424b83cc0dacf8ba59c323"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
   source_span:
     dependency: transitive
     description:

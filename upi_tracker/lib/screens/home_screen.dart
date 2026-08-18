@@ -75,7 +75,7 @@ class HomeScreen extends StatelessWidget {
                     dailyBudget: state.settings.dailyBudget,
                     loading: state.loading,
                     importedCount: state.lastImportedCount,
-                    onSync: state.syncSms,
+                    onSync: state.syncAll,
                   ),
                 ],
               ),

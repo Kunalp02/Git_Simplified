@@ -5,18 +5,20 @@ import 'package:telephony/telephony.dart';
 import '../models/app_settings.dart';
 import '../models/transaction.dart';
 import 'database_service.dart';
-import 'sms_parser.dart';
+import 'notification_sync_service.dart';
+import 'payment_parser.dart';
 
-class SmsSyncService {
-  SmsSyncService._();
-  static final SmsSyncService instance = SmsSyncService._();
+class SyncService {
+  SyncService._();
+  static final SyncService instance = SyncService._();
 
   final Telephony _telephony = Telephony.instance;
   final DatabaseService _db = DatabaseService.instance;
+  final NotificationSyncService _notifications = NotificationSyncService.instance;
 
   static const _prefsDailyBudgetKey = 'daily_budget';
   static const _prefsMonthlyBudgetKey = 'monthly_budget';
-  static const _prefsLastSyncKey = 'last_sync_ms';
+  static const _prefsLastSmsSyncKey = 'last_sms_sync_ms';
 
   Future<bool> requestSmsPermission() async {
     final status = await Permission.sms.request();
@@ -25,6 +27,14 @@ class SmsSyncService {
 
   Future<bool> hasSmsPermission() async {
     return await Permission.sms.isGranted;
+  }
+
+  Future<bool> hasNotificationPermission() => _notifications.hasPermission();
+
+  Future<void> openNotificationSettings() => _notifications.openPermissionSettings();
+
+  Future<void> startNotificationListener({Future<void> Function()? onImported}) async {
+    await _notifications.startListening(onImported: onImported);
   }
 
   Future<AppSettings> loadSettings() async {
@@ -47,10 +57,10 @@ class SmsSyncService {
     }
 
     final prefs = await SharedPreferences.getInstance();
-    final lastSyncMs = prefs.getInt(_prefsLastSyncKey);
+    final lastSyncMs = prefs.getInt(_prefsLastSmsSyncKey);
     final now = DateTime.now();
 
-  final start = lastSyncMs != null
+    final start = lastSyncMs != null
         ? DateTime.fromMillisecondsSinceEpoch(lastSyncMs)
         : now.subtract(Duration(days: lookbackDays));
 
@@ -70,11 +80,12 @@ class SmsSyncService {
         continue;
       }
 
-      if (await _db.existsByRawSms(body)) {
+      final dedupeKey = 'sms:$body';
+      if (await _db.existsByDedupeKey(dedupeKey)) {
         continue;
       }
 
-      final parsed = SmsParser.parse(body);
+      final parsed = PaymentParser.parseText(body);
       if (parsed == null) {
         continue;
       }
@@ -83,11 +94,15 @@ class SmsSyncService {
           ? DateTime.fromMillisecondsSinceEpoch(message.date!)
           : now;
 
+      if (await _db.existsNearDuplicate(parsed.amount, smsDate)) {
+        continue;
+      }
+
       final transaction = Transaction(
         amount: parsed.amount,
         merchant: parsed.merchant,
         category: parsed.category,
-        rawSms: body,
+        rawSms: dedupeKey,
         smsDate: smsDate,
         createdAt: now,
         source: 'sms',
@@ -100,8 +115,29 @@ class SmsSyncService {
       }
     }
 
-    await prefs.setInt(_prefsLastSyncKey, now.millisecondsSinceEpoch);
+    await prefs.setInt(_prefsLastSmsSyncKey, now.millisecondsSinceEpoch);
     return imported;
+  }
+
+  /// Primary sync: notification listener + optional SMS backfill.
+  Future<int> syncAll({int smsLookbackDays = 90}) async {
+    int imported = 0;
+
+    if (await hasNotificationPermission()) {
+      await _notifications.startService();
+    }
+
+    if (await hasSmsPermission()) {
+      imported += await syncSms(lookbackDays: smsLookbackDays);
+    }
+
+    return imported;
+  }
+
+  Future<void> clearAllHistory() async {
+    await _db.clearAllTransactions();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefsLastSmsSyncKey);
   }
 
   Future<Transaction> addManualTransaction({
@@ -112,13 +148,13 @@ class SmsSyncService {
   }) async {
     final now = DateTime.now();
     final smsDate = date ?? now;
-    final rawSms = 'manual:${now.millisecondsSinceEpoch}:$amount:$merchant';
+    final dedupeKey = 'manual:${now.millisecondsSinceEpoch}:$amount:$merchant';
 
     final transaction = Transaction(
       amount: amount,
       merchant: merchant,
       category: category,
-      rawSms: rawSms,
+      rawSms: dedupeKey,
       smsDate: smsDate,
       createdAt: now,
       source: 'manual',
