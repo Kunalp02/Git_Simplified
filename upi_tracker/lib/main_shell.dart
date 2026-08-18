@@ -6,6 +6,8 @@ import 'screens/budget_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/transactions_screen.dart';
+import 'theme/app_colors.dart';
+import 'theme/app_theme.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -17,7 +19,12 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _index = 0;
 
-  static const _titles = ['Dashboard', 'Transactions', 'Monthly', 'Settings'];
+  static const _destinations = [
+    _NavItem(Icons.home_rounded, Icons.home_outlined, 'Home'),
+    _NavItem(Icons.receipt_long_rounded, Icons.receipt_long_outlined, 'Activity'),
+    _NavItem(Icons.insights_rounded, Icons.insights_outlined, 'Insights'),
+    _NavItem(Icons.tune_rounded, Icons.tune_outlined, 'Settings'),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -29,23 +36,55 @@ class _MainShellState extends State<MainShell> {
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_titles[_index]),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+      backgroundColor: AppColors.background,
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 280),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        child: KeyedSubtree(
+          key: ValueKey(_index),
+          child: pages[_index],
+        ),
       ),
-      body: pages[_index],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (value) => setState(() => _index = value),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.list_alt), label: 'Transactions'),
-          NavigationDestination(icon: Icon(Icons.pie_chart_outline), label: 'Monthly'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
-        ],
+      bottomNavigationBar: Container(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        decoration: BoxDecoration(
+          color: AppColors.navBackground,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppColors.border),
+          boxShadow: AppTheme.softShadow,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: NavigationBar(
+            elevation: 0,
+            height: 68,
+            backgroundColor: AppColors.navBackground,
+            indicatorColor: AppColors.surfaceMuted,
+            selectedIndex: _index,
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+            onDestinationSelected: (value) => setState(() => _index = value),
+            destinations: [
+              for (final item in _destinations)
+                NavigationDestination(
+                  icon: Icon(item.outlined),
+                  selectedIcon: Icon(item.filled, color: AppColors.primary),
+                  label: item.label,
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
+}
+
+class _NavItem {
+  final IconData filled;
+  final IconData outlined;
+  final String label;
+
+  const _NavItem(this.filled, this.outlined, this.label);
 }
 
 class UpiTrackerApp extends StatelessWidget {
@@ -57,10 +96,8 @@ class UpiTrackerApp extends StatelessWidget {
       create: (_) => AppState()..initialize(),
       child: MaterialApp(
         title: 'UPI Tracker',
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-          useMaterial3: true,
-        ),
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
         home: const MainShell(),
       ),
     );

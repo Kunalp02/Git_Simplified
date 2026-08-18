@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../models/app_settings.dart';
 import '../providers/app_state.dart';
+import '../theme/app_colors.dart';
+import '../widgets/common_widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -47,7 +49,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final amountController = TextEditingController();
     final merchantController = TextEditingController();
     String selectedCategory = 'Other';
-
     final appState = context.read<AppState>();
 
     final confirmed = await showDialog<bool>(
@@ -55,7 +56,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('Add manual transaction'),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Text('Add payment'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -64,11 +66,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'Amount (₹)'),
                 ),
+                const SizedBox(height: 8),
                 TextField(
                   controller: merchantController,
                   decoration: const InputDecoration(labelText: 'Merchant / note'),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: selectedCategory,
                   items: const [
@@ -99,10 +102,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final amount = double.tryParse(amountController.text) ?? 0;
       if (amount > 0 && merchantController.text.trim().isNotEmpty) {
         await appState.addManual(
-              amount: amount,
-              merchant: merchantController.text.trim(),
-              category: selectedCategory,
-            );
+          amount: amount,
+          merchant: merchantController.text.trim(),
+          category: selectedCategory,
+        );
       }
     }
 
@@ -110,54 +113,143 @@ class _SettingsScreenState extends State<SettingsScreen> {
     merchantController.dispose();
   }
 
+  Widget _settingsTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    Color? iconColor,
+  }) {
+    return GlassCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: (iconColor ?? AppColors.primary).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: iconColor ?? AppColors.primary, size: 22),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
       children: [
-        Text('Budgets', style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          'Settings',
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Budgets, sync & manual entry',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AppColors.textSecondary,
+              ),
+        ),
+        const SizedBox(height: 20),
+        SectionHeader(title: 'Budget limits'),
         const SizedBox(height: 12),
-        TextField(
-          controller: _dailyController,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'Daily budget (₹)',
-            border: OutlineInputBorder(),
+        GlassCard(
+          child: Column(
+            children: [
+              TextField(
+                controller: _dailyController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Daily budget (₹)',
+                  prefixIcon: Icon(Icons.today_rounded),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _monthlyController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Monthly budget (₹)',
+                  prefixIcon: Icon(Icons.calendar_month_rounded),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _saveBudgets,
+                  child: const Text('Save budgets'),
+                ),
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: 24),
+        SectionHeader(title: 'Quick actions'),
         const SizedBox(height: 12),
-        TextField(
-          controller: _monthlyController,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'Monthly budget (₹)',
-            border: OutlineInputBorder(),
+        _settingsTile(
+          icon: Icons.sms_rounded,
+          title: 'Sync SMS now',
+          subtitle: 'Import UPI payments from your inbox',
+          iconColor: AppColors.primary,
+          onTap: state.loading ? () {} : () => state.syncSms(),
+        ),
+        const SizedBox(height: 10),
+        _settingsTile(
+          icon: Icons.add_card_rounded,
+          title: 'Add manual payment',
+          subtitle: 'Cash or missed UPI entry',
+          iconColor: AppColors.accent,
+          onTap: _addManualTransaction,
+        ),
+        const SizedBox(height: 24),
+        GlassCard(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              const Icon(Icons.shield_outlined, color: AppColors.textSecondary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Your data stays on this device. We only parse payment SMS — OTPs and promos are ignored.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary,
+                        height: 1.4,
+                      ),
+                ),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 12),
-        FilledButton(onPressed: _saveBudgets, child: const Text('Save budgets')),
-        const SizedBox(height: 24),
-        Text('SMS sync', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        const Text(
-          'Grant SMS permission and sync to import UPI debit messages from your inbox. '
-          'Only payment-related SMS are parsed; OTPs are ignored.',
-        ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: state.loading ? null : state.syncSms,
-          icon: const Icon(Icons.sms),
-          label: const Text('Sync SMS now'),
-        ),
-        const SizedBox(height: 24),
-        Text('Manual entry', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: _addManualTransaction,
-          icon: const Icon(Icons.add),
-          label: const Text('Add cash / missed payment'),
         ),
       ],
     );

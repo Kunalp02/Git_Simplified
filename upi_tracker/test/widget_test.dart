@@ -7,6 +7,8 @@ void main() {
     await tester.pump();
 
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Transactions'), findsOneWidget);
+    expect(find.text('Activity'), findsOneWidget);
+    expect(find.text('Insights'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
   });
 }
