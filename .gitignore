@@ -21,5 +21,20 @@ venv/
 build/
 dist/
 
+# Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+**/doc/api/
+**/ios/Flutter/.last_build_id
+app.*.symbols
+app.*.map.json
+/coverage/
+upi_tracker/build/
+
 # Logs
 *.log
+*.tar.xz
