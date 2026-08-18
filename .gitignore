@@ -38,3 +38,4 @@ upi_tracker/build/
 # Logs
 *.log
 *.tar.xz
+releases/*.apk
