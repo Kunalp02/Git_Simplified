@@ -1,0 +1,25 @@
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Node modules (if applicable)
+node_modules/
+npm-debug.log
+
+# Python (if applicable)
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+venv/
+
+# Build artifacts
+build/
+dist/
+
+# Logs
+*.log
