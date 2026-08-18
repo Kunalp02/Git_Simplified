@@ -21,6 +21,13 @@ class AppState extends ChangeNotifier {
 
   Future<void> initialize() async {
     settings = await _sync.loadSettings();
+    if (await _sync.hasSmsPermission()) {
+      try {
+        lastImportedCount = await _sync.syncSms();
+      } catch (e) {
+        error = e.toString();
+      }
+    }
     await refresh();
   }
 

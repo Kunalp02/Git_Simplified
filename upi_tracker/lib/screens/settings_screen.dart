@@ -222,7 +222,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: 'Sync SMS now',
           subtitle: 'Import UPI payments from your inbox',
           iconColor: AppColors.primary,
-          onTap: state.loading ? () {} : () => state.syncSms(),
+          onTap: state.loading ? () {} : state.syncSms,
         ),
         const SizedBox(height: 10),
         _settingsTile(
