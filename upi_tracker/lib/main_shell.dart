@@ -8,6 +8,7 @@ import 'screens/settings_screen.dart';
 import 'screens/transactions_screen.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
+import 'widgets/screen_layout.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -56,41 +57,60 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 280),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        child: KeyedSubtree(
-          key: ValueKey(_index),
-          child: pages[_index],
+      body: SafeArea(
+        bottom: false,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 280),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          layoutBuilder: (currentChild, previousChildren) {
+            return Stack(
+              alignment: Alignment.topCenter,
+              children: [
+                ...previousChildren,
+                if (currentChild != null) currentChild,
+              ],
+            );
+          },
+          child: KeyedSubtree(
+            key: ValueKey(_index),
+            child: pages[_index],
+          ),
         ),
       ),
-      bottomNavigationBar: Container(
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        decoration: BoxDecoration(
-          color: AppColors.navBackground,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: AppColors.border),
-          boxShadow: AppTheme.softShadow,
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(
+          AppLayout.horizontal - 4,
+          0,
+          AppLayout.horizontal - 4,
+          AppLayout.navBarMargin,
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: NavigationBar(
-            elevation: 0,
-            height: 68,
-            backgroundColor: AppColors.navBackground,
-            indicatorColor: AppColors.surfaceMuted,
-            selectedIndex: _index,
-            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            onDestinationSelected: (value) => setState(() => _index = value),
-            destinations: [
-              for (final item in _destinations)
-                NavigationDestination(
-                  icon: Icon(item.outlined),
-                  selectedIcon: Icon(item.filled, color: AppColors.primary),
-                  label: item.label,
-                ),
-            ],
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.navBackground,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppColors.border),
+            boxShadow: AppTheme.softShadow,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: NavigationBar(
+              elevation: 0,
+              height: AppLayout.navBarHeight,
+              backgroundColor: AppColors.navBackground,
+              indicatorColor: AppColors.surfaceMuted,
+              selectedIndex: _index,
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              onDestinationSelected: (value) => setState(() => _index = value),
+              destinations: [
+                for (final item in _destinations)
+                  NavigationDestination(
+                    icon: Icon(item.outlined, color: AppColors.textMuted),
+                    selectedIcon: Icon(item.filled, color: AppColors.primary),
+                    label: item.label,
+                  ),
+              ],
+            ),
           ),
         ),
       ),

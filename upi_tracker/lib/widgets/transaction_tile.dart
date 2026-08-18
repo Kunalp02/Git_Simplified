@@ -21,8 +21,6 @@ class TransactionTile extends StatefulWidget {
 }
 
 class _TransactionTileState extends State<TransactionTile> {
-  bool _pressed = false;
-
   IconData _iconForCategory(String category) {
     switch (category) {
       case 'Food':
@@ -65,19 +63,19 @@ class _TransactionTileState extends State<TransactionTile> {
         padding: const EdgeInsets.only(bottom: 10),
         child: Material(
           color: AppColors.surface,
-          elevation: _pressed ? 0 : 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
             side: const BorderSide(color: AppColors.border),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onHighlightChanged: (v) => setState(() => _pressed = v),
             onTap: widget.onDelete != null
                 ? () {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text('${widget.transaction.merchant} • ${formatCurrency(widget.transaction.amount)}'),
+                        content: Text(
+                          '${widget.transaction.merchant} • ${formatCurrency(widget.transaction.amount)}',
+                        ),
                         action: SnackBarAction(
                           label: 'Delete',
                           onPressed: widget.onDelete!,
@@ -87,12 +85,14 @@ class _TransactionTileState extends State<TransactionTile> {
                   }
                 : null,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
                     width: 48,
                     height: 48,
+                    alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: color.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(14),
@@ -106,67 +106,89 @@ class _TransactionTileState extends State<TransactionTile> {
                       children: [
                         Text(
                           widget.transaction.merchant,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.w700,
+                                height: 1.25,
                               ),
                         ),
-                        const SizedBox(height: 4),
-                        Row(
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: color.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                              child: Text(
-                                widget.transaction.category,
-                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                      color: color,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
+                            _CategoryBadge(label: widget.transaction.category, color: color),
                             _SourceBadge(source: widget.transaction.source),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                formatDate(widget.transaction.smsDate),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: AppColors.textMuted,
-                                    ),
-                              ),
-                            ),
                           ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          formatDate(widget.transaction.smsDate),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: AppColors.textMuted,
+                              ),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    formatCurrency(widget.transaction.amount),
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        formatCurrency(widget.transaction.amount),
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
+                      ),
+                      if (widget.onDelete != null) ...[
+                        const SizedBox(height: 4),
+                        InkWell(
+                          onTap: widget.onDelete,
+                          borderRadius: BorderRadius.circular(8),
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.textMuted),
+                          ),
                         ),
+                      ],
+                    ],
                   ),
-                  if (widget.onDelete != null)
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      color: AppColors.textMuted,
-                      onPressed: widget.onDelete,
-                    ),
                 ],
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CategoryBadge extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _CategoryBadge({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
       ),
     );
   }
@@ -187,7 +209,7 @@ class _SourceBadge extends StatelessWidget {
     };
     if (label.isEmpty) return const SizedBox.shrink();
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(99),

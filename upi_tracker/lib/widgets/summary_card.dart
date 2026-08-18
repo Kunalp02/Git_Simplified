@@ -218,6 +218,7 @@ class HeroSpendCard extends StatelessWidget {
           const SizedBox(height: 18),
           SizedBox(
             width: double.infinity,
+            height: 48,
             child: FilledButton.icon(
               onPressed: loading ? null : onSync,
               style: FilledButton.styleFrom(

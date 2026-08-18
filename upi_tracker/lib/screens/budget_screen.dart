@@ -6,6 +6,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/screen_layout.dart';
 
 class CategoryBar extends StatelessWidget {
   final String category;
@@ -34,18 +35,21 @@ class CategoryBar extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
                   Expanded(
                     child: Text(
                       category,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                     ),
                   ),
+                  const SizedBox(width: 12),
                   Text(
                     formatCurrency(amount),
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -55,31 +59,14 @@ class CategoryBar extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  return Stack(
-                    children: [
-                      Container(
-                        height: 10,
-                        width: constraints.maxWidth,
-                        decoration: BoxDecoration(
-                          color: AppColors.border,
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                      ),
-                      Container(
-                        height: 10,
-                        width: constraints.maxWidth * value,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [color, color.withValues(alpha: 0.7)],
-                          ),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                      ),
-                    ],
-                  );
-                },
+              ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  value: value,
+                  minHeight: 10,
+                  backgroundColor: AppColors.border,
+                  color: color,
+                ),
               ),
             ],
           ),
@@ -102,6 +89,7 @@ class BudgetScreen extends StatelessWidget {
     final monthlyProgress = state.settings.monthlyBudget > 0
         ? (state.monthTotal / state.settings.monthlyBudget).clamp(0.0, 1.0)
         : 0.0;
+    final bottomPad = AppLayout.scrollBottomPadding(context);
 
     return RefreshIndicator(
       color: AppColors.primary,
@@ -111,31 +99,23 @@ class BudgetScreen extends StatelessWidget {
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Monthly insights',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Where your money went this month',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                  ),
-                ],
+              padding: AppLayout.headerPadding(context),
+              child: const ScreenHeader(
+                title: 'Monthly insights',
+                subtitle: 'Where your money went this month',
               ),
             ),
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.all(20),
+              padding: EdgeInsets.fromLTRB(
+                AppLayout.horizontal,
+                AppLayout.gapMd,
+                AppLayout.horizontal,
+                0,
+              ),
               child: Container(
+                width: double.infinity,
                 padding: const EdgeInsets.all(22),
                 decoration: AppTheme.gradientCard(
                   colors: [const Color(0xFF4F46E5), const Color(0xFF7C3AED)],
@@ -196,7 +176,12 @@ class BudgetScreen extends StatelessWidget {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: EdgeInsets.fromLTRB(
+                AppLayout.horizontal,
+                AppLayout.gapMd,
+                AppLayout.horizontal,
+                0,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -222,7 +207,7 @@ class BudgetScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppLayout.gapSm),
                   Expanded(
                     child: GlassCard(
                       child: Column(
@@ -254,15 +239,20 @@ class BudgetScreen extends StatelessWidget {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
-              child: SectionHeader(title: 'Spending by category'),
+              padding: EdgeInsets.fromLTRB(
+                AppLayout.horizontal,
+                AppLayout.gapLg,
+                AppLayout.horizontal,
+                AppLayout.gapSm,
+              ),
+              child: const SectionHeader(title: 'Spending by category'),
             ),
           ),
           if (categories.isEmpty)
-            const SliverToBoxAdapter(
+            SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20),
-                child: EmptyState(
+                padding: EdgeInsets.symmetric(horizontal: AppLayout.horizontal),
+                child: const EmptyState(
                   icon: Icons.insights_rounded,
                   title: 'No data yet',
                   message: 'Category breakdown appears after you import transactions.',
@@ -272,9 +262,15 @@ class BudgetScreen extends StatelessWidget {
           else
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                padding: EdgeInsets.fromLTRB(
+                  AppLayout.horizontal,
+                  0,
+                  AppLayout.horizontal,
+                  bottomPad,
+                ),
                 child: GlassCard(
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (var i = 0; i < categories.length; i++)
                         CategoryBar(
@@ -288,6 +284,8 @@ class BudgetScreen extends StatelessWidget {
                 ),
               ),
             ),
+          if (categories.isEmpty)
+            SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
         ],
       ),
     );

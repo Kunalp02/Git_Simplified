@@ -50,7 +50,7 @@ class StatChip extends StatelessWidget {
     final progress = budget != null && budget! > 0 ? (amount / budget!).clamp(0.0, 1.0) : null;
 
     return Container(
-      width: 168,
+      width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.surface,

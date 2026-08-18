@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/screen_layout.dart';
 import '../widgets/stat_widgets.dart';
 import '../widgets/summary_card.dart';
 import '../widgets/transaction_tile.dart';
@@ -14,6 +15,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
+    final bottomPad = AppLayout.scrollBottomPadding(context);
 
     return RefreshIndicator(
       color: AppColors.primary,
@@ -23,47 +25,42 @@ class HomeScreen extends StatelessWidget {
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'UPI Tracker',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                        ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Stay aware of every swipe',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                  ),
-                ],
+              padding: AppLayout.headerPadding(context),
+              child: const ScreenHeader(
+                title: 'UPI Tracker',
+                subtitle: 'Stay aware of every swipe',
               ),
             ),
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              padding: EdgeInsets.fromLTRB(
+                AppLayout.horizontal,
+                AppLayout.gapMd,
+                AppLayout.horizontal,
+                0,
+              ),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const BudgetAlertBanner(),
                   if (state.error != null)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.only(bottom: AppLayout.gapSm),
                       child: GlassCard(
                         padding: const EdgeInsets.all(14),
                         child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(Icons.error_outline, color: AppColors.danger),
+                            const Icon(Icons.error_outline, color: AppColors.danger, size: 22),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
                                 state.error!,
-                                style: const TextStyle(color: AppColors.danger),
+                                style: const TextStyle(
+                                  color: AppColors.danger,
+                                  height: 1.4,
+                                ),
                               ),
                             ),
                           ],
@@ -82,24 +79,33 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
           SliverToBoxAdapter(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppLayout.horizontal,
+                AppLayout.gapMd,
+                AppLayout.horizontal,
+                0,
+              ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  StatChip(
-                    label: 'This week',
-                    amount: state.weekTotal,
-                    icon: Icons.calendar_view_week_rounded,
-                    color: AppColors.primary,
+                  Expanded(
+                    child: StatChip(
+                      label: 'This week',
+                      amount: state.weekTotal,
+                      icon: Icons.calendar_view_week_rounded,
+                      color: AppColors.primary,
+                    ),
                   ),
-                  const SizedBox(width: 12),
-                  StatChip(
-                    label: 'This month',
-                    amount: state.monthTotal,
-                    icon: Icons.calendar_month_rounded,
-                    color: const Color(0xFF8B5CF6),
-                    budget: state.settings.monthlyBudget,
+                  const SizedBox(width: AppLayout.gapSm),
+                  Expanded(
+                    child: StatChip(
+                      label: 'This month',
+                      amount: state.monthTotal,
+                      icon: Icons.calendar_month_rounded,
+                      color: const Color(0xFF8B5CF6),
+                      budget: state.settings.monthlyBudget,
+                    ),
                   ),
                 ],
               ),
@@ -107,24 +113,34 @@ class HomeScreen extends StatelessWidget {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-              child: SectionHeader(title: 'Recent activity'),
+              padding: EdgeInsets.fromLTRB(
+                AppLayout.horizontal,
+                AppLayout.gapLg,
+                AppLayout.horizontal,
+                AppLayout.gapSm,
+              ),
+              child: const SectionHeader(title: 'Recent activity'),
             ),
           ),
           if (state.transactions.isEmpty)
-            const SliverToBoxAdapter(
+            SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20),
-                child: EmptyState(
+                padding: EdgeInsets.symmetric(horizontal: AppLayout.horizontal),
+                child: const EmptyState(
                   icon: Icons.account_balance_wallet_outlined,
                   title: 'No transactions yet',
-                  message: 'Sync SMS after granting permission, or add a manual payment from Settings.',
+                  message: 'Enable notification access in Settings, or add a manual payment.',
                 ),
               ),
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              padding: EdgeInsets.fromLTRB(
+                AppLayout.horizontal,
+                0,
+                AppLayout.horizontal,
+                bottomPad,
+              ),
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
@@ -138,6 +154,8 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
             ),
+          if (state.transactions.isEmpty)
+            SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
         ],
       ),
     );
