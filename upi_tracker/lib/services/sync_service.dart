@@ -76,7 +76,7 @@ class SyncService {
     }
 
     final now = DateTime.now();
-    final smsDate = _normalizeSmsDate(message.date, now);
+    final smsDate = _resolveSmsDate(body: body, rawDateMs: message.date, fallback: now);
     return await _importSmsMessage(
       address: message.address ?? '',
       body: body,
@@ -104,6 +104,27 @@ class SyncService {
     }
     final ms = raw < 1000000000000 ? raw * 1000 : raw;
     return DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  DateTime _resolveSmsDate({
+    required String body,
+    required int? rawDateMs,
+    required DateTime fallback,
+  }) {
+    final month = currentMonth;
+    final fromPhone = _normalizeSmsDate(rawDateMs, fallback);
+    final embedded = PaymentParser.parseEmbeddedDate(body);
+    if (embedded != null && month.contains(embedded)) {
+      return DateTime(
+        embedded.year,
+        embedded.month,
+        embedded.day,
+        fromPhone.hour,
+        fromPhone.minute,
+        fromPhone.second,
+      );
+    }
+    return fromPhone;
   }
 
   String _smsDedupeKey(String body, DateTime smsDate, String address) {
@@ -152,7 +173,7 @@ class SyncService {
   Future<List<RawSmsMessage>> _loadSmsMessages(MonthRange month) async {
     final nativeMessages = await _smsInboxReader.fetchInRange(
       since: month.start,
-      until: month.endExclusive,
+      until: DateTime.now().add(const Duration(days: 1)),
     );
     if (nativeMessages.isNotEmpty) {
       return nativeMessages;
@@ -167,7 +188,9 @@ class SyncService {
       filter: SmsFilter.where(SmsColumn.DATE)
           .greaterThanOrEqualTo(month.start.millisecondsSinceEpoch.toString())
           .and(SmsColumn.DATE)
-          .lessThan(month.endExclusive.millisecondsSinceEpoch.toString()),
+          .lessThan(
+            DateTime.now().add(const Duration(days: 1)).millisecondsSinceEpoch.toString(),
+          ),
       sortOrder: [OrderBy(SmsColumn.DATE, sort: Sort.ASC)],
     );
 
@@ -191,7 +214,7 @@ class SyncService {
     final now = DateTime.now();
 
     for (final message in messages) {
-      final smsDate = _normalizeSmsDate(message.dateMs, now);
+      final smsDate = _resolveSmsDate(body: message.body, rawDateMs: message.dateMs, fallback: now);
       if (await _importSmsMessage(
         address: message.address,
         body: message.body,

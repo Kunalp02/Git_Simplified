@@ -28,29 +28,47 @@ class PaymentParser {
     RegExp(r'reversal of', caseSensitive: false),
   ];
 
-  static final List<RegExp> _skipPatterns = [
-    RegExp(r'\botp\b', caseSensitive: false),
-    RegExp(r'one[\s-]?time password', caseSensitive: false),
-    RegExp(r'verification code', caseSensitive: false),
-    RegExp(r'promotional', caseSensitive: false),
-    RegExp(r'offer for you', caseSensitive: false),
-    RegExp(r'reward points', caseSensitive: false),
-    RegExp(r'reward coupon', caseSensitive: false),
-    RegExp(r'win\s+\d', caseSensitive: false),
-    RegExp(r'availab(?:le|ility)\s+bal', caseSensitive: false),
-    RegExp(r'account balance', caseSensitive: false),
-    RegExp(r'bal(?:ance)?\s*(?:is|:)\s*rs', caseSensitive: false),
-    RegExp(r'statement', caseSensitive: false),
-    RegExp(r'emi due', caseSensitive: false),
-    RegExp(r'loan', caseSensitive: false),
-  ];
+  static bool _shouldSkip(String text) {
+    final hardSkip = [
+      RegExp(r'\botp\b', caseSensitive: false),
+      RegExp(r'one[\s-]?time password', caseSensitive: false),
+      RegExp(r'verification code', caseSensitive: false),
+      RegExp(r'promotional', caseSensitive: false),
+      RegExp(r'offer for you', caseSensitive: false),
+      RegExp(r'reward points', caseSensitive: false),
+      RegExp(r'reward coupon', caseSensitive: false),
+      RegExp(r'win\s+\d', caseSensitive: false),
+      RegExp(r'statement', caseSensitive: false),
+      RegExp(r'emi due', caseSensitive: false),
+    ];
+
+    if (hardSkip.any((p) => p.hasMatch(text))) {
+      return true;
+    }
+
+    final isDebit = _debitPatterns.any((p) => p.hasMatch(text));
+    if (isDebit) {
+      return false;
+    }
+
+    final balanceOnlySkip = [
+      RegExp(r'availab(?:le|ility)\s+bal', caseSensitive: false),
+      RegExp(r'account balance', caseSensitive: false),
+      RegExp(r'bal(?:ance)?\s*(?:is|:)\s*(?:rs|inr)', caseSensitive: false),
+      RegExp(r'loan', caseSensitive: false),
+    ];
+    return balanceOnlySkip.any((p) => p.hasMatch(text));
+  }
 
   static final List<RegExp> _debitPatterns = [
     RegExp(r'debited', caseSensitive: false),
+    RegExp(r'debited by', caseSensitive: false),
+    RegExp(r'debited with', caseSensitive: false),
     RegExp(r'debit of', caseSensitive: false),
     RegExp(r'has been debited', caseSensitive: false),
     RegExp(r'is debited', caseSensitive: false),
     RegExp(r'was debited', caseSensitive: false),
+    RegExp(r'successfully debited', caseSensitive: false),
     RegExp(r'deducted', caseSensitive: false),
     RegExp(r'paid\s+rs', caseSensitive: false),
     RegExp(r'you paid', caseSensitive: false),
@@ -63,11 +81,13 @@ class PaymentParser {
     RegExp(r'upi/', caseSensitive: false),
     RegExp(r'upi ref', caseSensitive: false),
     RegExp(r'upi-/', caseSensitive: false),
+    RegExp(r'dear upi user', caseSensitive: false),
     RegExp(r'sent\s+₹', caseSensitive: false),
     RegExp(r'sent\s+rs', caseSensitive: false),
     RegExp(r'transferred\s+₹', caseSensitive: false),
     RegExp(r'payment successful', caseSensitive: false),
     RegExp(r'payment of', caseSensitive: false),
+    RegExp(r'successfully processed', caseSensitive: false),
     RegExp(r'towards', caseSensitive: false),
     RegExp(r'trf to', caseSensitive: false),
     RegExp(r'transfer to', caseSensitive: false),
@@ -79,9 +99,14 @@ class PaymentParser {
     RegExp(r'used for', caseSensitive: false),
     RegExp(r'charged', caseSensitive: false),
     RegExp(r'purchased', caseSensitive: false),
+    RegExp(r'autopay', caseSensitive: false),
+    RegExp(r'auto\s*pay', caseSensitive: false),
+    RegExp(r'mandate', caseSensitive: false),
   ];
 
   static final List<RegExp> _amountPatterns = [
+    RegExp(r'debited by\s*([\d,]+(?:\.\d{1,2})?)', caseSensitive: false),
+    RegExp(r'debited with\s+(?:rs\.?|inr)\s*([\d,]+(?:\.\d{1,2})?)', caseSensitive: false),
     RegExp(r'₹\s*([\d,]+(?:\.\d{1,2})?)', caseSensitive: false),
     RegExp(r'rs\.?\s*([\d,]+(?:\.\d{1,2})?)', caseSensitive: false),
     RegExp(r'inr\s*([\d,]+(?:\.\d{1,2})?)', caseSensitive: false),
@@ -99,8 +124,17 @@ class PaymentParser {
       caseSensitive: false,
     ),
     RegExp(r'paid to\s+([A-Za-z0-9 .&@-]+?)(?:\s+on|\s+via|\s+ref|\s+upi|\s+at|\s*$)', caseSensitive: false),
-    RegExp(r'trf to\s+([A-Za-z0-9 .&@-]+?)(?:\s+on|\s+via|\s+ref|\s+upi|\s+at|\s*$)', caseSensitive: false),
-    RegExp(r'towards\s+([A-Za-z0-9 .&/@-]+?)(?:\s+on|\s+via|\s+ref|\s+upi|\s+at|\s*$)', caseSensitive: false),
+    RegExp(r'trf to\s+([A-Za-z0-9 .&@-]+?)(?:\s+Refno|\s+Ref|\s+If|\s+on|\s+via|\s*$)', caseSensitive: false),
+    RegExp(r'towards\s+([A-Za-z0-9 .&/@-]+?)(?:\s+for|\s+on|\s+via|\s+ref|\s+upi|\s+at|\s*,|\s*$)', caseSensitive: false),
+    RegExp(
+      r'card on\s+([A-Za-z0-9 .&@-]+?)(?:\s+Bal|\s+Not|\s+Ref|\s*$)',
+      caseSensitive: false,
+    ),
+    RegExp(
+      r'(?:debited from|on)\s+([A-Za-z0-9 .&@-]+?)(?:\s+Bal|\s+Not|\s+Ref|\s+on|\s*$)',
+      caseSensitive: false,
+    ),
+    RegExp(r'for your\s+([A-Za-z0-9 .&@-]+?)(?:\s+has|\s+on|\s+ref|\s*$)', caseSensitive: false),
     RegExp(r'to\s+([A-Za-z0-9._@-]+@[A-Za-z0-9._-]+)', caseSensitive: false),
     RegExp(r'at\s+([A-Za-z0-9 .&@-]+?)(?:\s+on|\s+via|\s+ref|\s+upi|\s*$)', caseSensitive: false),
     RegExp(r'merchant\s*:?\s*([A-Za-z0-9 .&@-]+?)(?:\s+on|\s+via|\s+ref|\s*$)', caseSensitive: false),
@@ -145,6 +179,8 @@ class PaymentParser {
     RegExp(r'^ax-', caseSensitive: false),
     RegExp(r'^jd-', caseSensitive: false),
     RegExp(r'^bp-', caseSensitive: false),
+    RegExp(r'maharashtra', caseSensitive: false),
+    RegExp(r'bom', caseSensitive: false),
     RegExp(r'upi', caseSensitive: false),
   ];
 
@@ -185,7 +221,7 @@ class PaymentParser {
     }
 
     final normalized = _normalize(body);
-    if (normalized.isEmpty || _skipPatterns.any((p) => p.hasMatch(normalized))) {
+    if (normalized.isEmpty || _shouldSkip(normalized)) {
       return null;
     }
 
@@ -223,6 +259,9 @@ class PaymentParser {
   }
 
   static final List<RegExp> _referencePatterns = [
+    RegExp(r'refno\s*([A-Za-z0-9]+)', caseSensitive: false),
+    RegExp(r'ref\s*no\s*:\s*([A-Za-z0-9]+)', caseSensitive: false),
+    RegExp(r'rrn\s+([0-9]+)', caseSensitive: false),
     RegExp(r'(?:ref(?:erence)?|txn(?:\s*id)?|upi\s*ref)\s*(?:no\.?|:)?\s*([A-Za-z0-9/-]+)', caseSensitive: false),
     RegExp(r'(?:imps|neft|utr)\s*(?:ref(?:erence)?|no\.?|:)?\s*([A-Za-z0-9]+)', caseSensitive: false),
   ];
@@ -252,11 +291,57 @@ class PaymentParser {
       return strict;
     }
 
-    if (!isPaymentSender(address)) {
+    if (!isPaymentSender(address) && !_looksLikeBankPaymentSms(normalizedBody)) {
       return null;
     }
 
     return _parseLenientPayment(normalizedBody);
+  }
+
+  static bool _looksLikeBankPaymentSms(String text) {
+    return RegExp(
+      r'dear upi user|dear sbi cardholder|successfully debited with|trf to',
+      caseSensitive: false,
+    ).hasMatch(text);
+  }
+
+  /// Parse payment date embedded in SMS body (e.g. 17Aug26, 22-Jul-26).
+  static DateTime? parseEmbeddedDate(String body) {
+    final normalized = _normalize(body);
+
+    final onDate = RegExp(
+      r'on date (\d{2})([A-Za-z]{3})(\d{2})',
+      caseSensitive: false,
+    ).firstMatch(normalized);
+    if (onDate != null) {
+      return _parseDayMonthYear(onDate.group(1)!, onDate.group(2)!, onDate.group(3)!);
+    }
+
+    final onDashed = RegExp(
+      r'on (\d{2})-([A-Za-z]{3})-(\d{2})',
+      caseSensitive: false,
+    ).firstMatch(normalized);
+    if (onDashed != null) {
+      return _parseDayMonthYear(onDashed.group(1)!, onDashed.group(2)!, onDashed.group(3)!);
+    }
+
+    return null;
+  }
+
+  static DateTime? _parseDayMonthYear(String dayStr, String monthStr, String yearStr) {
+    const monthMap = {
+      'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
+      'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12,
+    };
+    final monthKey = monthStr.toLowerCase().substring(0, 3);
+    final month = monthMap[monthKey];
+    final day = int.tryParse(dayStr);
+    final yearPart = int.tryParse(yearStr);
+    if (month == null || day == null || yearPart == null) {
+      return null;
+    }
+    final year = yearPart < 100 ? 2000 + yearPart : yearPart;
+    return DateTime(year, month, day);
   }
 
   static ParsedPayment? parseText(String body, {String? title, String? packageName}) {
@@ -273,7 +358,7 @@ class PaymentParser {
     String? title,
     String? packageName,
   }) {
-    if (_skipPatterns.any((p) => p.hasMatch(combined))) {
+    if (_shouldSkip(combined)) {
       return null;
     }
 
@@ -308,7 +393,7 @@ class PaymentParser {
   }
 
   static ParsedPayment? _parseLenientPayment(String body) {
-    if (_skipPatterns.any((p) => p.hasMatch(body))) {
+    if (_shouldSkip(body)) {
       return null;
     }
 
