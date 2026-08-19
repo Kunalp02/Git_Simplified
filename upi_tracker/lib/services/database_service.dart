@@ -72,6 +72,26 @@ class DatabaseService {
     return rows.isNotEmpty;
   }
 
+  Future<bool> existsBySmsBody(String body) async {
+    final normalized = PaymentDedupe.normalizeSmsBody(body);
+    if (normalized.isEmpty) {
+      return false;
+    }
+    final db = await database;
+    final rows = await db.query(
+      'transactions',
+      where: 'source = ?',
+      whereArgs: ['sms'],
+    );
+    for (final row in rows) {
+      final existing = row['detail_text'] as String? ?? '';
+      if (PaymentDedupe.normalizeSmsBody(existing) == normalized) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// Detects the same real payment (any source, any prior sync).
   Future<bool> existsSimilarPayment({
     required double amount,

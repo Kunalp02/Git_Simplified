@@ -91,4 +91,40 @@ void main() {
 
     expect(key, 'sms:ref:ABC123');
   });
+
+  test('body key blocks same sms when reference key differs', () {
+    final refKey = PaymentDedupe.smsDedupeKey(
+      address: 'VK-SBIUPI-S',
+      body: 'Dear UPI user debited by 120.00 trf to MERCHANT Refno ABC123',
+      reference: 'ABC123',
+    );
+    final bodyKey = PaymentDedupe.smsBodyDedupeKey(
+      address: 'VK-SBIUPI-S',
+      body: 'Dear UPI user debited by 120.00 trf to MERCHANT Refno ABC123',
+    );
+
+    expect(refKey, isNot(bodyKey));
+    expect(bodyKey.startsWith('sms:VK-SBIUPI-S:'), isTrue);
+  });
+
+  test('matches duplicate sms rows with identical body text', () {
+    final body = 'Dear UPI user debited by 120.00 trf to MERCHANT Refno ABC123';
+    final left = txn(
+      amount: 120,
+      merchant: 'MERCHANT',
+      date: DateTime(2026, 8, 1, 10, 0),
+      source: 'sms',
+      detailText: body,
+    );
+    final right = txn(
+      amount: 120,
+      merchant: 'MERCHANT',
+      date: DateTime(2026, 8, 17, 10, 0),
+      reference: 'ABC123',
+      source: 'sms',
+      detailText: body,
+    );
+
+    expect(PaymentDedupe.areDuplicates(left, right), isTrue);
+  });
 }

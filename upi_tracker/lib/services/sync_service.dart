@@ -165,10 +165,13 @@ class SyncService {
     }
 
     final dedupeKey = _smsDedupeKey(body, address, parsed.reference);
+    final bodyKey = PaymentDedupe.smsBodyDedupeKey(address: address, body: body);
+    final alternateKeys = dedupeKey == bodyKey ? const <String>[] : [bodyKey];
 
     return await _importer.import(
       parsed: parsed,
       dedupeKey: dedupeKey,
+      alternateDedupeKeys: alternateKeys,
       eventDate: smsDate,
       source: 'sms',
       detailText: body,

@@ -19,8 +19,21 @@ class PaymentDedupe {
     if (ref != null && ref.isNotEmpty) {
       return 'sms:ref:$ref';
     }
-    final normBody = body.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return smsBodyDedupeKey(address: address, body: body);
+  }
+
+  /// Body-only key — used as a fallback so the same SMS cannot import twice
+  /// when the parser later extracts a reference.
+  static String smsBodyDedupeKey({
+    required String address,
+    required String body,
+  }) {
+    final normBody = normalizeSmsBody(body);
     return 'sms:${address.trim()}:$normBody';
+  }
+
+  static String normalizeSmsBody(String body) {
+    return body.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
   static String notificationDedupeKey({
@@ -128,6 +141,13 @@ class PaymentDedupe {
     }
 
     if (left.source == right.source && minutesApart <= 180) {
+      return true;
+    }
+
+    if (left.source == 'sms' &&
+        right.source == 'sms' &&
+        normalizeSmsBody(left.detailText) == normalizeSmsBody(right.detailText) &&
+        left.detailText.isNotEmpty) {
       return true;
     }
 

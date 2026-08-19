@@ -17,6 +17,7 @@ class TransactionImporter {
     required String source,
     required String detailText,
     MonthRange? month,
+    List<String> alternateDedupeKeys = const [],
   }) async {
     final range = month ?? MonthRange.current();
     if (!range.contains(eventDate)) {
@@ -24,6 +25,16 @@ class TransactionImporter {
     }
 
     if (await _db.existsByDedupeKey(dedupeKey)) {
+      return false;
+    }
+
+    for (final alternateKey in alternateDedupeKeys) {
+      if (await _db.existsByDedupeKey(alternateKey)) {
+        return false;
+      }
+    }
+
+    if (source == 'sms' && await _db.existsBySmsBody(detailText)) {
       return false;
     }
 
