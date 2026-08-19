@@ -24,30 +24,64 @@ class PaymentParser {
     RegExp(r'deposited', caseSensitive: false),
     RegExp(r'money received', caseSensitive: false),
     RegExp(r'cashback credited', caseSensitive: false),
-    RegExp(r'refund (?:of|received)', caseSensitive: false),
+    RegExp(r'refund (?:of|received|credited)', caseSensitive: false),
     RegExp(r'reversal of', caseSensitive: false),
+    RegExp(r'salary (?:credited|received)', caseSensitive: false),
+    RegExp(r'interest (?:credited|paid)', caseSensitive: false),
+    RegExp(r'upi\s+credit', caseSensitive: false),
   ];
 
   /// Money coming IN — must not count as spending (e.g. P2P receive on both phones).
   static final List<RegExp> _incomingPatterns = [
     RegExp(r'you\s+received', caseSensitive: false),
+    RegExp(r'you\s+got', caseSensitive: false),
+    RegExp(r'you\s+have\s+received', caseSensitive: false),
+    RegExp(r'received\s+(?:a\s+)?payment', caseSensitive: false),
     RegExp(r'received\s+(?:₹|rs\.?|inr)', caseSensitive: false),
     RegExp(r'received\s+[\d,.]+\s+from', caseSensitive: false),
     RegExp(r'payment\s+received', caseSensitive: false),
+    RegExp(r'got\s+(?:₹|rs\.?|inr)', caseSensitive: false),
+    RegExp(r'money\s+added', caseSensitive: false),
+    RegExp(r'added\s+to\s+your', caseSensitive: false),
+    RegExp(r'added\s+to\s+(?:a/c|account|wallet)', caseSensitive: false),
+    RegExp(r'wallet\s+(?:is\s+)?credited', caseSensitive: false),
     RegExp(r'credited\s+to', caseSensitive: false),
     RegExp(r'credited\s+in', caseSensitive: false),
     RegExp(r'credited\s+from', caseSensitive: false),
+    RegExp(r'credited\s+by', caseSensitive: false),
     RegExp(r'has been credited', caseSensitive: false),
-    RegExp(r'added\s+to\s+your', caseSensitive: false),
-    RegExp(r'added\s+to\s+(?:a/c|account)', caseSensitive: false),
-    RegExp(r'incoming\s+(?:upi|transfer|payment)', caseSensitive: false),
+    RegExp(r'was credited', caseSensitive: false),
+    RegExp(r'is credited', caseSensitive: false),
+    RegExp(r'incoming\s+(?:upi|transfer|payment|txn)', caseSensitive: false),
+    RegExp(r'transfer\s+received', caseSensitive: false),
     RegExp(r'sent\s+you', caseSensitive: false),
     RegExp(r'paid\s+you', caseSensitive: false),
+    RegExp(r'from\s+vpa', caseSensitive: false),
+    RegExp(r'from\s+[A-Za-z0-9._@-]+@', caseSensitive: false),
   ];
 
   /// Amount-from-person without paid-to (common GPay/PhonePe receive text).
   static final RegExp _amountFromPersonPattern = RegExp(
     r'(?:₹|rs\.?|inr)\s*[\d,.]+\s+from\s+[A-Za-z]',
+    caseSensitive: false,
+  );
+
+  static final RegExp _paidToSignals = RegExp(
+    r'paid\s+to|trf\s+to|transfer\s+to|towards\s+|debited|sent\s+₹|sent\s+rs|transferred\s+₹',
+    caseSensitive: false,
+  );
+
+  static final RegExp _strongOutgoingPattern = RegExp(
+    r'debited|deducted|withdrawn|you\s+paid|paid\s+to|paid\s+rs|paid\s+₹|'
+    r'trf\s+to|transfer\s+to|towards\s+|purchase\s+of|have\s+spent|spent\s+rs|'
+    r'sent\s+₹|sent\s+rs|transferred\s+₹|autopay|auto\s*pay|mandate|charged|purchased|'
+    r'dear\s+upi\s+user|used\s+for',
+    caseSensitive: false,
+  );
+
+  static final RegExp _weakOutgoingPattern = RegExp(
+    r'payment\s+successful|paid\s+successfully|payment\s+of|successfully\s+processed|'
+    r'txn\s+of|transaction\s+of|upi\s+txn|upi/',
     caseSensitive: false,
   );
 
@@ -79,9 +113,7 @@ class PaymentParser {
     }
 
     if (_amountFromPersonPattern.hasMatch(normalized)) {
-      final hasPaidTo = RegExp(r'paid\s+to|trf\s+to|transfer\s+to|towards\s+', caseSensitive: false)
-          .hasMatch(normalized);
-      if (!hasPaidTo) {
+      if (!_paidToSignals.hasMatch(normalized)) {
         return true;
       }
     }
@@ -112,8 +144,26 @@ class PaymentParser {
   }
 
   static bool _hasOutgoingSignal(String normalized) {
-    return _outgoingPatterns.any((p) => p.hasMatch(normalized)) ||
-        _debitPatterns.any((p) => p.hasMatch(normalized));
+    if (_outgoingPatterns.any((p) => p.hasMatch(normalized))) {
+      return true;
+    }
+
+    if (_strongOutgoingPattern.hasMatch(normalized)) {
+      return true;
+    }
+
+    if (RegExp(r'payment\s+of', caseSensitive: false).hasMatch(normalized) &&
+        RegExp(r'credit\s+card|for your|successfully\s+processed', caseSensitive: false)
+            .hasMatch(normalized)) {
+      return true;
+    }
+
+    if (_weakOutgoingPattern.hasMatch(normalized) && _paidToSignals.hasMatch(normalized)) {
+      return true;
+    }
+
+    return _debitPatterns.any((p) => p.hasMatch(normalized)) &&
+        _strongOutgoingPattern.hasMatch(normalized);
   }
 
   static bool _shouldSkip(String text) {

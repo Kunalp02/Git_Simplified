@@ -64,6 +64,7 @@ class AppState extends ChangeNotifier {
         return;
       }
       _importRefreshPending = false;
+      await _db.purgeIncomingExpenses(MonthRange.current());
       await _db.deduplicateMonth(MonthRange.current());
       await refresh(silent: true);
     });
