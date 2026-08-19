@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UPI Tracker — Complete Project Documentation</title>
+  <style>
+    :root {
+      --text: #1a1a2e;
+      --muted: #4a5568;
+      --accent: #6c5ce7;
+      --border: #e2e8f0;
+      --bg-code: #f7fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.55;
+      color: var(--text);
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 40px 48px;
+      font-size: 11pt;
+    }
+    h1 {
+      font-size: 26pt;
+      color: var(--accent);
+      border-bottom: 3px solid var(--accent);
+      padding-bottom: 12px;
+      margin-top: 0;
+    }
+    h2 {
+      font-size: 16pt;
+      color: var(--accent);
+      margin-top: 32px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+      page-break-after: avoid;
+    }
+    h3 {
+      font-size: 12pt;
+      margin-top: 20px;
+      page-break-after: avoid;
+    }
+    h4 { font-size: 11pt; margin-top: 14px; }
+    p, li { color: var(--text); }
+    .muted { color: var(--muted); font-size: 10pt; }
+    .cover-meta {
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      padding: 16px 20px;
+      border-radius: 8px;
+      margin: 24px 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 20px;
+      font-size: 10pt;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #edf2f7; font-weight: 600; }
+    code, pre {
+      font-family: "Consolas", "Monaco", monospace;
+      font-size: 9pt;
+    }
+    pre {
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      padding: 12px 14px;
+      border-radius: 6px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      page-break-inside: avoid;
+    }
+    .diagram {
+      background: #fafafa;
+      border: 1px solid var(--border);
+      padding: 14px;
+      font-family: monospace;
+      font-size: 9pt;
+      line-height: 1.35;
+      page-break-inside: avoid;
+    }
+    ul, ol { margin: 8px 0 16px; }
+    li { margin: 4px 0; }
+    .page-break { page-break-before: always; }
+    .toc a { color: var(--accent); text-decoration: none; }
+    .toc li { margin: 6px 0; }
+    .badge {
+      display: inline-block;
+      background: var(--accent);
+      color: white;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 9pt;
+      font-weight: 600;
+    }
+    @media print {
+      body { padding: 0; max-width: none; }
+      a { color: var(--text); }
+    }
+  </style>
+</head>
+<body>
+
+<h1>UPI Tracker — Complete Project Documentation</h1>
+
+<div class="cover-meta">
+  <p><strong>Project:</strong> UPI Spending Tracker (Flutter Android App)</p>
+  <p><strong>Repository:</strong> github.com/Kunalp02/Git_Simplified</p>
+  <p><strong>App package:</strong> com.upitracker.upi_tracker</p>
+  <p><strong>Current version:</strong> 1.2.2+9</p>
+  <p><strong>Latest release:</strong> UPI Tracker v1.2.2 (duplicate-payment fixes)</p>
+  <p><strong>Document date:</strong> August 2026</p>
+  <p class="muted">This document explains what the app does, how we built it step by step, and every important technical detail in plain language.</p>
+</div>
+
+<h2>Table of Contents</h2>
+<ol class="toc">
+  <li><a href="#intro">1. Introduction — What Is UPI Tracker?</a></li>
+  <li><a href="#problem">2. The Problem We Solved</a></li>
+  <li><a href="#features">3. Features Overview</a></li>
+  <li><a href="#stack">4. Technology Stack</a></li>
+  <li><a href="#evolution">5. How We Built It — Version History</a></li>
+  <li><a href="#architecture">6. Architecture Overview</a></li>
+  <li><a href="#structure">7. Project Structure (Every Folder &amp; File)</a></li>
+  <li><a href="#dataflow">8. End-to-End Data Flow</a></li>
+  <li><a href="#sms">9. SMS Capture (All Paths)</a></li>
+  <li><a href="#notifications">10. Notification Capture</a></li>
+  <li><a href="#parser">11. Payment Parser — Patterns &amp; Logic</a></li>
+  <li><a href="#categories">12. Category Detection</a></li>
+  <li><a href="#import">13. Transaction Import Pipeline</a></li>
+  <li><a href="#dedupe">14. Duplicate Prevention (Dedupe)</a></li>
+  <li><a href="#database">15. Database Schema &amp; Storage</a></li>
+  <li><a href="#month">16. Current Month Only — MonthRange</a></li>
+  <li><a href="#sync">17. Sync Service — Full Sync Flow</a></li>
+  <li><a href="#state">18. App State &amp; UI Refresh</a></li>
+  <li><a href="#ui">19. User Interface — All Screens</a></li>
+  <li><a href="#filters">20. Filters, Search &amp; Sorting</a></li>
+  <li><a href="#native">21. Android Native Code (Kotlin)</a></li>
+  <li><a href="#permissions">22. Permissions &amp; Device Setup</a></li>
+  <li><a href="#privacy">23. Privacy &amp; Security</a></li>
+  <li><a href="#testing">24. Testing</a></li>
+  <li><a href="#build">25. Build, APK &amp; GitHub Releases</a></li>
+  <li><a href="#troubleshoot">26. Troubleshooting Guide</a></li>
+  <li><a href="#appendix">27. Appendix — Quick File Reference</a></li>
+</ol>
+
+<h2 id="intro" class="page-break">1. Introduction — What Is UPI Tracker?</h2>
+
+<p><strong>UPI Tracker</strong> is an Android app that automatically tracks how much money you spend via UPI and bank payments — without you typing each transaction manually.</p>
+
+<p>It works by reading:</p>
+<ul>
+  <li><strong>Bank SMS</strong> — e.g. “Dear UPI user, your account is debited by Rs 120…” from SBI, HDFC, YES Bank, etc.</li>
+  <li><strong>Payment app notifications</strong> — from Google Pay, PhonePe, Paytm, and similar apps when they show “Payment successful” on your phone.</li>
+</ul>
+
+<p>The app parses the amount, merchant name, category, and reference number (UTR/RRN), stores them locally on your phone, and shows:</p>
+<ul>
+  <li>Today’s spending</li>
+  <li>This week’s spending</li>
+  <li>This month’s spending (current calendar month only)</li>
+  <li>Category breakdown (Food, Transport, Shopping, etc.)</li>
+  <li>Budget alerts when you cross 80% or 100% of daily/monthly budget</li>
+</ul>
+
+<p><strong>Important:</strong> All data stays on your device. Nothing is sent to a cloud server.</p>
+
+<h2 id="problem">2. The Problem We Solved</h2>
+
+<p>Indian users make dozens of UPI payments per month. Tracking spending manually in a notebook or spreadsheet is tedious. Bank SMS and payment apps already contain the information — but it is scattered across messages and notifications.</p>
+
+<p>We built UPI Tracker to:</p>
+<ol>
+  <li><strong>Capture</strong> payment events automatically from SMS and notifications.</li>
+  <li><strong>Parse</strong> messy real-world Indian bank SMS formats (SBI, YES, BOM, etc.).</li>
+  <li><strong>Ignore</strong> OTPs, promos, balance-only messages, and credits.</li>
+  <li><strong>Show only the current month</strong> so the list stays focused.</li>
+  <li><strong>Prevent duplicates</strong> when the same payment is captured from SMS + notification, or re-synced multiple times.</li>
+</ol>
+
+<h2 id="features">3. Features Overview</h2>
+
+<table>
+  <tr><th>Feature</th><th>Description</th></tr>
+  <tr><td>Auto SMS capture</td><td>Real-time listener + full inbox scan for current month</td></tr>
+  <tr><td>Auto notification capture</td><td>Live stream + snapshot of active notifications on sync</td></tr>
+  <tr><td>Manual entry</td><td>Add cash or missed payments manually</td></tr>
+  <tr><td>Current month view</td><td>Only 1st of month → today; older months auto-deleted from DB</td></tr>
+  <tr><td>Home dashboard</td><td>Today hero card, budget ring, week/month chips, recent transactions</td></tr>
+  <tr><td>Activity list</td><td>Search, filter by category/source/date/amount, sort, delete</td></tr>
+  <tr><td>Insights</td><td>Monthly budget vs spent, category bar chart</td></tr>
+  <tr><td>Settings</td><td>Budgets, permissions, sync, clear history, privacy note</td></tr>
+  <tr><td>Deduplication</td><td>Same SMS, SMS+notification, and re-sync duplicates collapsed</td></tr>
+  <tr><td>Expandable details</td><td>Full SMS/notification text, reference, source on each tile</td></tr>
+</table>
+
+<h2 id="stack">4. Technology Stack</h2>
+
+<table>
+  <tr><th>Layer</th><th>Technology</th><th>Why we chose it</th></tr>
+  <tr><td>UI framework</td><td>Flutter (Dart SDK ^3.6.1)</td><td>Single codebase, fast UI, good Android support</td></tr>
+  <tr><td>State</td><td>provider + ChangeNotifier</td><td>Simple, no heavy boilerplate for this app size</td></tr>
+  <tr><td>Local DB</td><td>sqflite (SQLite)</td><td>Reliable on-device storage, queries for sums/filters</td></tr>
+  <tr><td>Settings</td><td>shared_preferences</td><td>Daily/monthly budget, tracked month key</td></tr>
+  <tr><td>SMS</td><td>telephony plugin + custom Kotlin reader</td><td>Receive SMS + inbox fallback</td></tr>
+  <tr><td>Notifications</td><td>smart_notification_listener + custom NotificationListenerService</td><td>Read payment app notifications</td></tr>
+  <tr><td>Permissions</td><td>permission_handler</td><td>Runtime SMS permission</td></tr>
+  <tr><td>Formatting</td><td>intl</td><td>INR currency, month labels</td></tr>
+  <tr><td>Fonts</td><td>google_fonts (Plus Jakarta Sans)</td><td>Modern look</td></tr>
+  <tr><td>Native</td><td>Kotlin (Android)</td><td>SMS ContentResolver, notification snapshot</td></tr>
+</table>
+
+<h2 id="evolution" class="page-break">5. How We Built It — Version History</h2>
+
+<p>This section tells the story of how the app evolved based on real user feedback.</p>
+
+<h3>v1.1.x — First working capture</h3>
+<ul>
+  <li>Basic SMS parsing and SQLite storage.</li>
+  <li>Fixed incremental SMS sync (full month rescan).</li>
+  <li>Added notification backfill and foreground listener.</li>
+  <li>Expanded parser for common UPI SMS patterns.</li>
+</ul>
+
+<h3>v1.1.2 / v1.1.3 — Filters &amp; native SMS</h3>
+<ul>
+  <li>Transaction list: sort, filters (category, source, amount, date chips).</li>
+  <li>Native SMS reader via Android <code>ContentResolver</code> in <code>MainActivity.kt</code>.</li>
+  <li>Real-time SMS listener (foreground + background via <code>IncomingSmsReceiver</code>).</li>
+  <li><code>parseSms()</code> and <code>parseSmsAggressive()</code> for bank SMS.</li>
+</ul>
+
+<h3>v1.2.0 — Current month only</h3>
+<ul>
+  <li>Introduced <code>MonthRange</code> — app tracks only the current calendar month.</li>
+  <li>Sync scans from month start → now; <code>deleteOutsideMonth</code> on sync.</li>
+  <li>UI shows month label; July SMS won’t appear in August view.</li>
+</ul>
+
+<h3>v1.2.1 — Bank-specific SMS patterns</h3>
+<ul>
+  <li>SBI: <code>Dear UPI user … debited by 120.00 … trf to MERCHANT Refno …</code></li>
+  <li>YES Bank prepaid with balance line in same message.</li>
+  <li>SBI Credit Card: <code>payment of Rs. X … ref no :</code></li>
+  <li>Bank of Maharashtra: <code>debited with Rs X … towards JioHotstar … RRN</code></li>
+  <li>Embedded dates: <code>17Aug26</code>, <code>22-Jul-26</code> via <code>PaymentParser.parseEmbeddedDate()</code>.</li>
+</ul>
+
+<h3>v1.2.2 — Duplicate payment fixes</h3>
+<ul>
+  <li>Stable dedupe keys (reference or body, not date).</li>
+  <li>Cross-source blocking (SMS + notification for same payment).</li>
+  <li><code>deduplicateMonth()</code> post-sync cleanup.</li>
+  <li>Debounced UI refresh to stop total recalculation flicker.</li>
+  <li>Same-SMS body fallback keys and exact body text matching.</li>
+</ul>
+
+<h2 id="architecture">6. Architecture Overview</h2>
+
+<p>The app follows a simple layered architecture:</p>
+
+<div class="diagram">
+┌─────────────────────────────────────────────────────────────┐
+│  UI Layer                                                    │
+│  HomeScreen | TransactionsScreen | BudgetScreen | Settings  │
+│  Widgets: TransactionTile, SummaryCard, StatWidgets          │
+└───────────────────────────┬─────────────────────────────────┘
+                            │ context.watch&lt;AppState&gt;
+┌───────────────────────────▼─────────────────────────────────┐
+│  State Layer — AppState (ChangeNotifier)                     │
+│  transactions, totals, permissions, sync messages            │
+└───────────────────────────┬─────────────────────────────────┘
+                            │
+┌───────────────────────────▼─────────────────────────────────┐
+│  Service Layer                                               │
+│  SyncService | NotificationSyncService | TransactionImporter │
+│  PaymentParser | CategoryDetector | DatabaseService          │
+│  SmsInboxReader | ActiveNotificationReader                   │
+└───────────────────────────┬─────────────────────────────────┘
+                            │
+        ┌───────────────────┼───────────────────┐
+        ▼                   ▼                   ▼
+┌───────────────┐  ┌───────────────┐  ┌───────────────────────┐
+│ SQLite (sqflite)│  │ SharedPrefs   │  │ Android Native (Kotlin)│
+│ transactions  │  │ budgets, month│  │ SMS inbox, notif snap  │
+└───────────────┘  └───────────────┘  └───────────────────────┘
+        ▲                   ▲                   ▲
+        │                   │                   │
+┌───────┴───────────────────┴───────────────────┴─────────────┐
+│  Capture: telephony SMS | smart_notification_listener         │
+└───────────────────────────────────────────────────────────────┘
+</div>
+
+<h2 id="structure" class="page-break">7. Project Structure (Every Folder &amp; File)</h2>
+
+<pre>upi_tracker/
+├── lib/
+│   ├── main.dart                 # Entry point → UpiTrackerApp
+│   ├── main_shell.dart           # Bottom nav, app lifecycle resume sync
+│   ├── sms_background.dart       # Background SMS handler (telephony)
+│   ├── models/
+│   │   ├── transaction.dart      # Core payment record model
+│   │   ├── sync_result.dart      # Sync scan/import/duplicate counts
+│   │   ├── app_settings.dart     # dailyBudget, monthlyBudget
+│   │   └── raw_sms_message.dart  # address, body, dateMs from native
+│   ├── providers/
+│   │   └── app_state.dart        # Single ChangeNotifier for entire app
+│   ├── services/
+│   │   ├── sync_service.dart     # Master orchestrator for all sync
+│   │   ├── transaction_importer.dart  # Dedupe gates + insert
+│   │   ├── payment_parser.dart   # Regex parsing of SMS/notifications
+│   │   ├── category_detector.dart # Merchant → category keywords
+│   │   ├── database_service.dart # SQLite CRUD, sums, dedupe cleanup
+│   │   ├── sms_inbox_reader.dart # Flutter → Kotlin SMS channel
+│   │   ├── notification_sync_service.dart  # Live notification stream
+│   │   └── active_notification_reader.dart # Snapshot active notifs
+│   ├── screens/
+│   │   ├── home_screen.dart
+│   │   ├── transactions_screen.dart
+│   │   ├── budget_screen.dart
+│   │   └── settings_screen.dart
+│   ├── widgets/
+│   │   ├── transaction_tile.dart # Expandable row with full detail
+│   │   ├── summary_card.dart
+│   │   ├── stat_widgets.dart
+│   │   ├── common_widgets.dart
+│   │   └── screen_layout.dart
+│   ├── utils/
+│   │   ├── payment_dedupe.dart   # Keys, areDuplicates, keeperScore
+│   │   ├── month_range.dart      # Current calendar month window
+│   │   ├── transaction_filters.dart # Client-side filter/sort
+│   │   └── formatters.dart       # INR formatting
+│   └── theme/
+│       ├── app_theme.dart
+│       └── app_colors.dart
+├── android/app/src/main/
+│   ├── AndroidManifest.xml
+│   └── kotlin/com/upitracker/upi_tracker/
+│       ├── MainActivity.kt       # MethodChannels for SMS + notifs
+│       └── UpiNotificationCaptureService.kt
+├── test/
+│   ├── payment_parser_test.dart
+│   ├── payment_dedupe_test.dart
+│   ├── transaction_filters_test.dart
+│   └── widget_test.dart
+├── docs/
+│   └── UPI_Tracker_Documentation.pdf  (this document)
+└── pubspec.yaml                  # version 1.2.2+9, dependencies
+</pre>
+
+<h2 id="dataflow">8. End-to-End Data Flow</h2>
+
+<p>Here is what happens when you pay ₹120 at a shop via UPI:</p>
+
+<ol>
+  <li><strong>Bank sends SMS</strong> to your phone (e.g. SBI debit alert).</li>
+  <li><strong>Payment app shows notification</strong> (GPay “Payment successful”).</li>
+  <li><strong>Capture layer</strong> picks up SMS via listener OR notification via stream.</li>
+  <li><strong>SyncService</strong> or <strong>NotificationSyncService</strong> receives the raw text.</li>
+  <li><strong>PaymentParser</strong> extracts amount (120), merchant, category, reference.</li>
+  <li><strong>TransactionImporter</strong> checks dedupe rules — skip if duplicate.</li>
+  <li><strong>DatabaseService</strong> inserts row into SQLite <code>transactions</code> table.</li>
+  <li><strong>AppState.refresh()</strong> reloads list and recalculates today/week/month totals.</li>
+  <li><strong>UI</strong> updates Home, Activity, and Insights screens.</li>
+</ol>
+
+<p>When you tap <strong>Sync now</strong>, the app also scans the entire SMS inbox for the current month and snapshots any payment notifications still on the status bar — then runs <code>deduplicateMonth()</code> to remove overlaps.</p>
+
+<h2 id="sms" class="page-break">9. SMS Capture (All Paths)</h2>
+
+<p>There are <strong>three ways</strong> SMS enters the app:</p>
+
+<h3>9.1 Real-time foreground listener</h3>
+<p><code>SyncService.startSmsListener()</code> uses <code>Telephony.listenIncomingSms</code>. When a new SMS arrives while the app is running (or in background with plugin support), <code>handleIncomingSms()</code> runs immediately.</p>
+
+<h3>9.2 Background SMS handler</h3>
+<p><code>lib/sms_background.dart</code> registers <code>smsBackgroundMessageHandler</code> as the telephony plugin’s background entry point. The manifest includes <code>IncomingSmsReceiver</code> for <code>SMS_RECEIVED</code> broadcasts.</p>
+
+<h3>9.3 Inbox bulk scan (on Sync)</h3>
+<p><code>syncSms()</code> loads all SMS from month start to now:</p>
+<ul>
+  <li><strong>Primary:</strong> <code>SmsInboxReader</code> → Kotlin <code>MainActivity.readInboxMessages()</code> via MethodChannel <code>com.upitracker.upi_tracker/sms</code>.</li>
+  <li><strong>Fallback:</strong> <code>Telephony.getInboxSms()</code> if native returns empty.</li>
+</ul>
+
+<h3>9.4 SMS date resolution</h3>
+<p>Bank SMS often embed a transaction date inside the body (e.g. <code>on date 17Aug26</code>). Logic in <code>_resolveSmsDate()</code>:</p>
+<ul>
+  <li>Read phone timestamp from SMS metadata.</li>
+  <li>If embedded date exists AND falls in current month → use embedded day + phone’s hour/minute.</li>
+  <li>Otherwise use phone timestamp.</li>
+</ul>
+
+<h3>9.5 Native SMS reader details (Kotlin)</h3>
+<p><code>MainActivity.kt</code> queries:</p>
+<ul>
+  <li><code>content://sms/inbox</code></li>
+  <li><code>Telephony.Sms.CONTENT_URI</code> (inbox type only)</li>
+</ul>
+<p>Deduplicates by <code>address|dateMs|body</code> before returning to Flutter. Filters by <code>sinceMs</code> and <code>untilMs</code> from Flutter.</p>
+
+<h2 id="notifications">10. Notification Capture</h2>
+
+<h3>10.1 Live notification stream</h3>
+<p><code>NotificationSyncService</code> uses <code>smart_notification_listener</code> package. It listens to <code>SmartNotificationListener.notifications</code> stream. Only packages matching <code>PaymentParser.isPaymentPackage()</code> are processed (GPay, PhonePe, Paytm, bank apps, etc.).</p>
+
+<h3>10.2 Active notification snapshot</h3>
+<p>On sync, <code>ActiveNotificationReader</code> calls Kotlin method <code>getActiveNotifications</code>. <code>UpiNotificationCaptureService</code> (extends <code>NotificationListenerService</code>) reads notifications currently shown on the status bar — useful for payments you made before opening the app.</p>
+
+<h3>10.3 Notification text combination</h3>
+<p>Title and body are merged: <code>"Payment successful ₹120 to Swiggy"</code>. Parser runs on combined text with package name hint for merchant fallback.</p>
+
+<h3>10.4 Health monitor</h3>
+<p>A 2-second periodic timer for 30 seconds tries <code>forceReconnect()</code> if notification listener drops — common on some Android OEMs.</p>
+
+<h2 id="parser" class="page-break">11. Payment Parser — Patterns &amp; Logic</h2>
+
+<p><code>PaymentParser</code> is the brain that turns raw text into structured payment data.</p>
+
+<h3>11.1 Output: ParsedPayment</h3>
+<pre>amount: double
+merchant: String
+category: String (from CategoryDetector)
+reference: String? (UTR, RRN, Refno, txn id)
+isExpense: bool (true for debits)</pre>
+
+<h3>11.2 Messages we SKIP (hard skip)</h3>
+<ul>
+  <li>OTP, verification codes</li>
+  <li>Promotional offers, reward points/coupons</li>
+  <li>Account statements, EMI due reminders</li>
+</ul>
+
+<h3>11.3 Balance-only skip</h3>
+<p>If message only shows “Available balance Rs X” with no debit signal → skip. Exception: if debit keywords also present (e.g. YES Bank debit + balance in same SMS) → parse as payment.</p>
+
+<h3>11.4 Credit detection (excluded)</h3>
+<p>Messages with <code>credited</code>, <code>received from</code>, <code>refund</code>, <code>cashback credited</code>, etc. are treated as credits, not expenses — unless they also contain debit patterns.</p>
+
+<h3>11.5 Debit signals (we capture these)</h3>
+<p><code>debited</code>, <code>debited by/with</code>, <code>paid rs/₹</code>, <code>you paid</code>, <code>spent</code>, <code>purchase of</code>, <code>withdrawn</code>, <code>upi txn</code>, <code>trf to</code>, <code>towards</code>, <code>autopay</code>, <code>mandate</code>, <code>payment successful/of</code>, etc.</p>
+
+<h3>11.6 Amount extraction</h3>
+<p>Regex patterns match: <code>debited by 120.00</code>, <code>Rs. 1,234.50</code>, <code>₹500</code>, <code>INR 99 has been debited</code>, <code>for rs 50</code>, etc. Commas in numbers are stripped.</p>
+
+<h3>11.7 Merchant extraction</h3>
+<p>Patterns: <code>trf to MERCHANT</code>, <code>towards JioHotstar</code>, <code>paid to X</code>, <code>at SHOP NAME</code>, UPI VPA patterns. Notification title used as fallback merchant name.</p>
+
+<h3>11.8 Reference extraction</h3>
+<p>Patterns: <code>Refno</code>, <code>Ref no:</code>, <code>RRN</code>, <code>UTR</code>, <code>UPI ref</code>, <code>txn ref</code>, IMPS/NEFT refs. Length 4–32 characters.</p>
+
+<h3>11.9 Embedded dates</h3>
+<ul>
+  <li><code>on date 17Aug26</code> → August 17, 2026</li>
+  <li><code>on 22-Jul-26</code> → July 22, 2026</li>
+</ul>
+
+<h3>11.10 Bank sender filters</h3>
+<p>For aggressive inbox scan, sender address checked: HDFC, SBI, ICICI, Axis, Kotak, YES, IDFC, prefixes VK-/VM-/AX-/JD-/BP-, etc.</p>
+
+<h3>11.11 Real SMS examples we tested</h3>
+<table>
+  <tr><th>Bank</th><th>Sample pattern</th></tr>
+  <tr><td>SBI UPI</td><td>Dear UPI user … debited by 120.00 … trf to MERCHANT Refno …</td></tr>
+  <tr><td>YES Bank</td><td>Prepaid debit with balance line in same SMS</td></tr>
+  <tr><td>SBI CC</td><td>payment of Rs. X … ref no :</td></tr>
+  <tr><td>BOM</td><td>debited with Rs X … towards JioHotstar … RRN</td></tr>
+</table>
+
+<h3>11.12 Two parse modes</h3>
+<ul>
+  <li><code>parseSms()</code> — stricter, for incoming real-time SMS</li>
+  <li><code>parseSmsAggressive()</code> — used during inbox scan; tries bank sender filter + broader matching</li>
+  <li><code>parseText()</code> — for notifications (title + body + package)</li>
+</ul>
+
+<h2 id="categories">12. Category Detection</h2>
+
+<p><code>CategoryDetector</code> maps merchant name keywords to categories:</p>
+<table>
+  <tr><th>Category</th><th>Example keywords</th></tr>
+  <tr><td>Food</td><td>swiggy, zomato, restaurant, cafe, dominos</td></tr>
+  <tr><td>Transport</td><td>uber, ola, metro, petrol, fuel</td></tr>
+  <tr><td>Shopping</td><td>amazon, flipkart, myntra, mall</td></tr>
+  <tr><td>Bills</td><td>electricity, water, rent, jio, airtel, broadband</td></tr>
+  <tr><td>Entertainment</td><td>netflix, hotstar, spotify, cinema</td></tr>
+  <tr><td>Health</td><td>hospital, pharmacy, medplus</td></tr>
+  <tr><td>Transfer</td><td>transfer, sent to, person names</td></tr>
+  <tr><td>Other</td><td>default fallback</td></tr>
+</table>
+
+<h2 id="import" class="page-break">13. Transaction Import Pipeline</h2>
+
+<p><code>TransactionImporter.import()</code> is the single gate before any row is saved. Checks performed in order:</p>
+
+<ol>
+  <li><strong>Month check</strong> — <code>eventDate</code> must be inside <code>MonthRange.current()</code>.</li>
+  <li><strong>Exact dedupe key</strong> — <code>existsByDedupeKey(dedupeKey)</code> on <code>raw_sms</code> column.</li>
+  <li><strong>Alternate keys</strong> — for SMS with reference, also check body-based key.</li>
+  <li><strong>Same SMS body</strong> — <code>existsBySmsBody(detailText)</code> normalized text match.</li>
+  <li><strong>Similar payment</strong> — <code>existsSimilarPayment()</code> heuristic match.</li>
+  <li><strong>Insert</strong> — <code>ConflictAlgorithm.ignore</code> on unique <code>raw_sms</code> index.</li>
+</ol>
+
+<h3>Transaction model fields</h3>
+<table>
+  <tr><th>Field</th><th>Purpose</th></tr>
+  <tr><td>amount</td><td>Payment amount in INR</td></tr>
+  <tr><td>merchant</td><td>Shop/person/app name</td></tr>
+  <tr><td>category</td><td>Food, Transport, etc.</td></tr>
+  <tr><td>raw_sms</td><td>Dedupe key (NOT always raw SMS text)</td></tr>
+  <tr><td>detail_text</td><td>Full SMS or notification text</td></tr>
+  <tr><td>reference</td><td>UTR/RRN/Refno if parsed</td></tr>
+  <tr><td>sms_date</td><td>When payment happened (event time)</td></tr>
+  <tr><td>created_at</td><td>When app imported the record</td></tr>
+  <tr><td>source</td><td>sms | notification | manual</td></tr>
+  <tr><td>is_expense</td><td>1 = spending (debit)</td></tr>
+</table>
+
+<h2 id="dedupe">14. Duplicate Prevention (Dedupe)</h2>
+
+<p>Duplicates were a major problem: same payment from SMS + GPay notification, or same SMS re-imported on every sync. v1.2.2 fixes this at multiple layers.</p>
+
+<h3>14.1 Dedupe keys (PaymentDedupe)</h3>
+<table>
+  <tr><th>Source</th><th>Key format</th></tr>
+  <tr><td>SMS with reference</td><td><code>sms:ref:{reference}</code></td></tr>
+  <tr><td>SMS without reference</td><td><code>sms:{address}:{normalizedBody}</code></td></tr>
+  <tr><td>Notification with reference</td><td><code>notif:ref:{reference}</code></td></tr>
+  <tr><td>Notification without reference</td><td><code>notif:{package}:{amount}:{YYYY-M-D}:{merchant28}</code></td></tr>
+  <tr><td>Manual</td><td><code>manual:{timestamp}:{amount}:{merchant}</code></td></tr>
+</table>
+
+<p><strong>Key point:</strong> Date is NOT part of SMS dedupe key — so re-sync with different embedded date does not create a second row.</p>
+
+<h3>14.2 areDuplicates() heuristic</h3>
+<p>Two transactions are duplicates if:</p>
+<ul>
+  <li>Same amount AND same reference</li>
+  <li>Same amount AND reference appears in other row’s detail text</li>
+  <li>Same amount AND within 30 minutes (any source)</li>
+  <li>Same amount AND overlapping merchants AND different sources within 24 hours (SMS + notification)</li>
+  <li>Same amount AND overlapping merchants AND same source within 3 hours (re-sync)</li>
+  <li>Both SMS AND identical normalized body text (even if dates differ)</li>
+</ul>
+
+<h3>14.3 deduplicateMonth() cleanup</h3>
+<p>After sync, groups transactions by <code>groupKey</code> (reference or amount+day+merchant), keeps highest <code>keeperScore</code>, deletes others. Then pairwise scan with <code>areDuplicates()</code> for remaining overlaps.</p>
+
+<p><strong>Keeper score priority:</strong> SMS (+12) &gt; notification (+6), has reference (+10), has merchant (+5), longer detail text bonus.</p>
+
+<h3>14.4 UI debounce</h3>
+<p>After live imports, <code>AppState</code> waits 600ms before refresh + dedupe — prevents totals jumping on every notification.</p>
+
+<h2 id="database" class="page-break">15. Database Schema &amp; Storage</h2>
+
+<p><strong>File:</strong> <code>upi_tracker.db</code> in app’s SQLite directory (sqflite default path).</p>
+
+<h3>Table: transactions (schema version 2)</h3>
+<pre>CREATE TABLE transactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  amount REAL NOT NULL,
+  merchant TEXT NOT NULL,
+  category TEXT NOT NULL,
+  raw_sms TEXT NOT NULL,
+  detail_text TEXT NOT NULL DEFAULT '',
+  reference TEXT,
+  sms_date INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  is_expense INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX idx_raw_sms ON transactions(raw_sms);</pre>
+
+<h3>Migration v1 → v2</h3>
+<pre>ALTER TABLE transactions ADD COLUMN detail_text TEXT NOT NULL DEFAULT '';
+ALTER TABLE transactions ADD COLUMN reference TEXT;</pre>
+
+<h3>Key database operations</h3>
+<ul>
+  <li><code>insertTransaction</code> — insert with ignore on conflict</li>
+  <li><code>getTransactions</code> — filter by date range, search, order</li>
+  <li><code>sumBetween</code> — total spending for date range</li>
+  <li><code>categoryTotalsBetween</code> — GROUP BY category SUM</li>
+  <li><code>deleteOutsideMonth</code> — remove rows outside current month</li>
+  <li><code>deduplicateMonth</code> — collapse duplicate rows</li>
+  <li><code>clearAllTransactions</code> — wipe all data (Settings)</li>
+</ul>
+
+<h3>SharedPreferences keys</h3>
+<ul>
+  <li><code>daily_budget</code> — default ₹500</li>
+  <li><code>monthly_budget</code> — default ₹15,000</li>
+  <li><code>tracked_month_key</code> — e.g. <code>2026-8</code> for month rollover detection</li>
+</ul>
+
+<h2 id="month">16. Current Month Only — MonthRange</h2>
+
+<p><code>MonthRange</code> defines a calendar month window:</p>
+<ul>
+  <li><strong>start:</strong> 1st of month at 00:00:00</li>
+  <li><strong>endExclusive:</strong> 1st of next month at 00:00:00</li>
+</ul>
+
+<p>On every sync, <code>deleteOutsideMonth()</code> removes any transaction whose <code>sms_date</code> falls outside this window. When the calendar month changes (e.g. August → September), old data is automatically cleared.</p>
+
+<p><strong>User implication:</strong> A July payment SMS will NOT show in August’s view — even if you sync in August. Only current month payments appear.</p>
+
+<h2 id="sync">17. Sync Service — Full Sync Flow</h2>
+
+<p><code>SyncService.syncAll()</code> steps:</p>
+<ol>
+  <li>Request SMS permission if not granted.</li>
+  <li><code>_prepareCurrentMonthScope(month)</code> — delete rows outside month, update month key in prefs.</li>
+  <li><code>startSmsListener()</code> if permitted.</li>
+  <li>If notification access: start service + <code>syncActiveNotifications(month)</code>.</li>
+  <li>If SMS permitted: <code>syncSms(month)</code> — full inbox rescan.</li>
+  <li><code>deduplicateMonth(month)</code> — remove duplicates.</li>
+  <li>Return <code>SyncResult</code> with scanned/imported/duplicatesRemoved counts.</li>
+</ol>
+
+<h3>When sync runs automatically</h3>
+<ul>
+  <li>App first launch (if permissions granted)</li>
+  <li>App resume from background (<code>main_shell.dart</code> lifecycle)</li>
+  <li>Pull-to-refresh on Home and Activity</li>
+  <li>Settings → Sync now</li>
+  <li>After granting notification access</li>
+</ul>
+
+<h2 id="state">18. App State &amp; UI Refresh</h2>
+
+<p><code>AppState</code> holds all reactive data:</p>
+<pre>transactions, todayTotal, weekTotal, monthTotal, monthByCategory
+settings, permissions, loading, error, syncMessage
+lastSyncResult, lastImportedCount</pre>
+
+<p><code>refresh()</code> reloads transactions for current month and recalculates:</p>
+<ul>
+  <li><strong>todayTotal</strong> — from start of today to tomorrow</li>
+  <li><strong>weekTotal</strong> — from Monday of this week + 7 days</li>
+  <li><strong>monthTotal</strong> — full MonthRange</li>
+  <li><strong>monthByCategory</strong> — category breakdown for month</li>
+</ul>
+
+<h2 id="ui" class="page-break">19. User Interface — All Screens</h2>
+
+<h3>19.1 Home (home_screen.dart)</h3>
+<ul>
+  <li>Today spending hero card with gradient</li>
+  <li>Budget progress ring (daily budget)</li>
+  <li>Week and month stat chips</li>
+  <li>Budget alert banners at 80% and 100%</li>
+  <li>Recent 8 transactions</li>
+  <li>Sync button + pull-to-refresh</li>
+</ul>
+
+<h3>19.2 Activity (transactions_screen.dart)</h3>
+<ul>
+  <li>Full list for current month</li>
+  <li>Search bar (merchant, category, text)</li>
+  <li>Filter chips: date, category, source, amount range</li>
+  <li>Sort: date newest/oldest, amount high/low</li>
+  <li>Swipe or tap delete on each transaction</li>
+</ul>
+
+<h3>19.3 Insights (budget_screen.dart)</h3>
+<ul>
+  <li>Monthly spent vs monthly budget</li>
+  <li>Category breakdown with horizontal bars</li>
+  <li>Pull-to-refresh</li>
+</ul>
+
+<h3>19.4 Settings (settings_screen.dart)</h3>
+<ul>
+  <li>Edit daily and monthly budget</li>
+  <li>Notification access button (opens system settings)</li>
+  <li>SMS permission request</li>
+  <li>Sync now</li>
+  <li>Manual transaction entry dialog</li>
+  <li>Clear all history</li>
+  <li>Privacy note: data stays on device</li>
+</ul>
+
+<h3>19.5 Navigation (main_shell.dart)</h3>
+<p>4-tab floating bottom nav: Home | Activity | Insights | Settings. On <code>AppLifecycleState.resumed</code>, runs silent sync and permission refresh.</p>
+
+<h3>19.6 Transaction tile (transaction_tile.dart)</h3>
+<p>Expandable card showing: amount, merchant, category, date, source badge. Expanded: reference, full message text, delete button (Activity only).</p>
+
+<h2 id="filters">20. Filters, Search &amp; Sorting</h2>
+
+<p><code>TransactionFilters</code> (client-side on loaded month list):</p>
+<table>
+  <tr><th>Filter</th><th>Options</th></tr>
+  <tr><td>Search</td><td>merchant, category, source, raw_sms (substring)</td></tr>
+  <tr><td>Date chip</td><td>All, Today, This week, This month</td></tr>
+  <tr><td>Category</td><td>Food, Transport, Shopping, Bills, Entertainment, Health, Transfer, Other</td></tr>
+  <tr><td>Source</td><td>sms, notification, manual</td></tr>
+  <tr><td>Amount</td><td>Min ₹ and Max ₹</td></tr>
+  <tr><td>Sort</td><td>Date ↑↓, Amount ↑↓</td></tr>
+</table>
+
+<h2 id="native">21. Android Native Code (Kotlin)</h2>
+
+<h3>MainActivity.kt</h3>
+<p>Two MethodChannels registered in <code>configureFlutterEngine</code>:</p>
+<ul>
+  <li><code>com.upitracker.upi_tracker/notifications</code> → <code>getActiveNotifications</code></li>
+  <li><code>com.upitracker.upi_tracker/sms</code> → <code>getInboxMessages(sinceMs, untilMs)</code></li>
+</ul>
+
+<h3>UpiNotificationCaptureService.kt</h3>
+<p>Extends <code>NotificationListenerService</code>. Stores static instance when connected. <code>snapshotActiveNotifications()</code> returns list of maps: id, packageName, title, text, postTimeMs. Merges EXTRA_TEXT and EXTRA_BIG_TEXT.</p>
+
+<h3>AndroidManifest.xml components</h3>
+<ul>
+  <li><code>MainActivity</code> — launcher</li>
+  <li><code>UpiNotificationCaptureService</code> — BIND_NOTIFICATION_LISTENER_SERVICE</li>
+  <li><code>IncomingSmsReceiver</code> — telephony plugin SMS_RECEIVED</li>
+</ul>
+
+<h3>Build config (android/app/build.gradle)</h3>
+<ul>
+  <li>minSdk: 23</li>
+  <li>compileSdk: 36</li>
+  <li>applicationId: com.upitracker.upi_tracker</li>
+</ul>
+
+<h2 id="permissions" class="page-break">22. Permissions &amp; Device Setup</h2>
+
+<table>
+  <tr><th>Permission / Access</th><th>How to grant</th><th>Required for</th></tr>
+  <tr><td>Notification access</td><td>Settings → Apps → Special access → Notification access → UPI Tracker ON</td><td>GPay, PhonePe, Paytm capture (recommended)</td></tr>
+  <tr><td>READ_SMS</td><td>Runtime prompt in app</td><td>Bank debit SMS inbox scan</td></tr>
+  <tr><td>RECEIVE_SMS</td><td>Automatic with SMS permission</td><td>Real-time SMS listener</td></tr>
+  <tr><td>INTERNET</td><td>Manifest only</td><td>Google Fonts download</td></tr>
+</table>
+
+<p><strong>Recommended setup order:</strong></p>
+<ol>
+  <li>Install APK from GitHub Releases</li>
+  <li>Open Settings tab → Enable Notification Access</li>
+  <li>Grant SMS permission</li>
+  <li>Set battery to “Unrestricted” (optional, helps background SMS on some phones)</li>
+  <li>Tap Sync now once</li>
+</ol>
+
+<h2 id="privacy">23. Privacy &amp; Security</h2>
+<ul>
+  <li>All transaction data stored locally in SQLite on the device.</li>
+  <li>No backend server, no user accounts, no analytics SDK in core flow.</li>
+  <li>Only payment-related SMS/notifications are parsed; OTPs and promos are skipped.</li>
+  <li>Full message text stored in <code>detail_text</code> for user review and dedupe — visible only on device.</li>
+  <li>Clear all history permanently deletes all transactions from SQLite.</li>
+</ul>
+
+<h2 id="testing">24. Testing</h2>
+
+<p>Run all tests:</p>
+<pre>cd upi_tracker
+flutter test</pre>
+
+<table>
+  <tr><th>Test file</th><th>What it covers</th></tr>
+  <tr><td>payment_parser_test.dart</td><td>SBI, YES, BOM SMS formats, embedded dates, credit/OTP rejection</td></tr>
+  <tr><td>payment_dedupe_test.dart</td><td>Reference match, cross-source, body keys, false positives</td></tr>
+  <tr><td>transaction_filters_test.dart</td><td>Category/source filters, amount sort</td></tr>
+  <tr><td>widget_test.dart</td><td>App shell renders 4 navigation labels</td></tr>
+</table>
+
+<p><strong>Not covered by automated tests:</strong> Native MethodChannels, full sync integration, real device SMS/notifications.</p>
+
+<h2 id="build">25. Build, APK &amp; GitHub Releases</h2>
+
+<h3>Local development</h3>
+<pre>flutter pub get
+flutter run          # debug on connected device
+flutter test         # run unit/widget tests</pre>
+
+<h3>Release APK</h3>
+<pre>flutter build apk --release
+# Output: build/app/outputs/flutter-apk/app-release.apk</pre>
+
+<h3>Version numbering (pubspec.yaml)</h3>
+<p><code>version: 1.2.2+9</code> — 1.2.2 is versionName (shown to user), 9 is versionCode (Android build number).</p>
+
+<h3>GitHub Releases</h3>
+<p>APKs published to: <strong>github.com/Kunalp02/Git_Simplified/releases</strong></p>
+<p>Tag format: <code>upi-tracker-v1.2.2</code></p>
+<p>Asset name: <code>upi-tracker-v1.2.2-release.apk</code></p>
+
+<h3>Release history</h3>
+<table>
+  <tr><th>Version</th><th>Highlights</th></tr>
+  <tr><td>v1.1.1</td><td>Early capture fixes</td></tr>
+  <tr><td>v1.1.2</td><td>Filters + SMS overhaul</td></tr>
+  <tr><td>v1.2.0</td><td>Current month only</td></tr>
+  <tr><td>v1.2.1</td><td>SBI/YES/BOM SMS patterns</td></tr>
+  <tr><td>v1.2.2</td><td>Duplicate payment fixes</td></tr>
+</table>
+
+<h2 id="troubleshoot" class="page-break">26. Troubleshooting Guide</h2>
+
+<table>
+  <tr><th>Problem</th><th>Likely cause</th><th>Fix</th></tr>
+  <tr><td>No transactions showing</td><td>Permissions not granted</td><td>Enable notification access + SMS; tap Sync now</td></tr>
+  <tr><td>Bank SMS not parsed</td><td>Unknown SMS format</td><td>Share exact SMS text to add parser pattern</td></tr>
+  <tr><td>July payment missing in August</td><td>Current month only design</td><td>Expected — only current month tracked</td></tr>
+  <tr><td>Duplicate entries</td><td>Old version before v1.2.2</td><td>Install v1.2.2+ and Sync once</td></tr>
+  <tr><td>Totals jumping constantly</td><td>Many notifications firing</td><td>Fixed in v1.2.2 with debounced refresh</td></tr>
+  <tr><td>GPay payments missing</td><td>Notification access off</td><td>Grant notification access in system settings</td></tr>
+  <tr><td>Background SMS missed</td><td>OEM battery restriction</td><td>Set battery to Unrestricted for UPI Tracker</td></tr>
+  <tr><td>Sync says 0 imported</td><td>Already imported or not recognized</td><td>Check Activity for existing rows; verify SMS format</td></tr>
+</table>
+
+<h2 id="appendix">27. Appendix — Quick File Reference</h2>
+
+<table>
+  <tr><th>File</th><th>Responsibility</th></tr>
+  <tr><td>sync_service.dart</td><td>Master sync orchestrator, listeners, manual entry</td></tr>
+  <tr><td>notification_sync_service.dart</td><td>Live notification stream</td></tr>
+  <tr><td>transaction_importer.dart</td><td>Pre-insert dedupe gates</td></tr>
+  <tr><td>payment_parser.dart</td><td>Regex SMS/notification parsing</td></tr>
+  <tr><td>category_detector.dart</td><td>Merchant keyword → category</td></tr>
+  <tr><td>database_service.dart</td><td>SQLite CRUD, sums, dedupe cleanup</td></tr>
+  <tr><td>payment_dedupe.dart</td><td>Dedupe keys and duplicate heuristics</td></tr>
+  <tr><td>month_range.dart</td><td>Calendar month window</td></tr>
+  <tr><td>app_state.dart</td><td>Central app state and refresh logic</td></tr>
+  <tr><td>MainActivity.kt</td><td>Native SMS inbox + notification channel</td></tr>
+  <tr><td>UpiNotificationCaptureService.kt</td><td>Notification snapshot service</td></tr>
+</table>
+
+<hr />
+<p class="muted">UPI Tracker Documentation — Generated for Git_Simplified repository. For questions or SMS samples that fail to parse, share the exact message text for pattern updates.</p>
+
+</body>
+</html>
