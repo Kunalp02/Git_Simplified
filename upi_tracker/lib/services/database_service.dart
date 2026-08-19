@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart' hide Transaction;
 
 import '../models/transaction.dart';
 import '../utils/month_range.dart';
+import '../utils/payment_dedupe.dart';
 
 class DatabaseService {
   DatabaseService._();
@@ -71,41 +72,119 @@ class DatabaseService {
     return rows.isNotEmpty;
   }
 
-  /// Prevents the same real payment from SMS + notification appearing twice.
-  Future<bool> existsPaymentDuplicate(
-    double amount,
-    DateTime date,
-    {required String importingSource,
+  /// Detects the same real payment (any source, any prior sync).
+  Future<bool> existsSimilarPayment({
+    required double amount,
+    required DateTime date,
     String? merchant,
-    Duration window = const Duration(minutes: 10),
+    String? reference,
+    String? source,
+    String? detailText,
+    Duration window = const Duration(hours: 26),
   }) async {
     final db = await database;
-    final start = date.millisecondsSinceEpoch - window.inMilliseconds;
-    final end = date.millisecondsSinceEpoch + window.inMilliseconds;
-
-    final rows = await db.query(
-      'transactions',
-      where: 'amount = ? AND sms_date >= ? AND sms_date <= ? AND source != ?',
-      whereArgs: [amount, start, end, importingSource],
-      limit: 1,
+    final candidate = Transaction(
+      amount: amount,
+      merchant: merchant ?? '',
+      category: '',
+      rawSms: '',
+      detailText: detailText ?? '',
+      reference: reference,
+      smsDate: date,
+      createdAt: date,
+      source: source ?? '',
+      isExpense: true,
     );
-    if (rows.isNotEmpty) {
-      return true;
-    }
 
-    if (merchant != null &&
-        merchant.trim().isNotEmpty &&
-        merchant != 'Unknown merchant') {
-      final merchantRows = await db.query(
+    final ref = reference?.trim();
+    if (ref != null && ref.isNotEmpty) {
+      final refRows = await db.query(
         'transactions',
-        where: 'amount = ? AND merchant = ? AND sms_date >= ? AND sms_date <= ?',
-        whereArgs: [amount, merchant, start, end],
+        where: 'reference = ?',
+        whereArgs: [ref],
         limit: 1,
       );
-      return merchantRows.isNotEmpty;
+      if (refRows.isNotEmpty) {
+        return true;
+      }
+    }
+
+    final start = date.millisecondsSinceEpoch - window.inMilliseconds;
+    final end = date.millisecondsSinceEpoch + window.inMilliseconds;
+    final nearRows = await db.query(
+      'transactions',
+      where: 'amount = ? AND sms_date >= ? AND sms_date <= ?',
+      whereArgs: [amount, start, end],
+    );
+    for (final row in nearRows) {
+      if (PaymentDedupe.areDuplicates(candidate, Transaction.fromMap(row))) {
+        return true;
+      }
     }
 
     return false;
+  }
+
+  /// Removes duplicate rows for the month, keeping the richest single record per payment.
+  Future<int> deduplicateMonth(MonthRange range) async {
+    var transactions = await getTransactions(
+      start: range.start,
+      end: range.endExclusive,
+      orderBy: 'sms_date ASC',
+    );
+
+    int removed = 0;
+    final groups = <String, List<Transaction>>{};
+    for (final transaction in transactions) {
+      final key = PaymentDedupe.groupKey(transaction);
+      groups.putIfAbsent(key, () => []).add(transaction);
+    }
+
+    for (final group in groups.values) {
+      if (group.length <= 1) {
+        continue;
+      }
+      group.sort((a, b) => PaymentDedupe.keeperScore(b).compareTo(PaymentDedupe.keeperScore(a)));
+      final keeper = group.first;
+      for (final duplicate in group.skip(1)) {
+        if (duplicate.id != null && duplicate.id != keeper.id) {
+          await deleteTransaction(duplicate.id!);
+          removed++;
+        }
+      }
+    }
+
+    transactions = await getTransactions(
+      start: range.start,
+      end: range.endExclusive,
+      orderBy: 'sms_date ASC',
+    );
+
+    final toDelete = <int>{};
+    for (var i = 0; i < transactions.length; i++) {
+      for (var j = i + 1; j < transactions.length; j++) {
+        if (toDelete.contains(i) || toDelete.contains(j)) {
+          continue;
+        }
+        final left = transactions[i];
+        final right = transactions[j];
+        if (PaymentDedupe.areDuplicates(left, right)) {
+          final dropIndex =
+              PaymentDedupe.keeperScore(left) >= PaymentDedupe.keeperScore(right) ? j : i;
+          toDelete.add(dropIndex);
+        }
+      }
+    }
+
+    for (final index in toDelete) {
+      final id = transactions[index].id;
+      if (id != null) {
+        await deleteTransaction(id);
+        removed++;
+      }
+    }
+
+    return removed;
   }
 
   Future<void> deleteOutsideMonth(MonthRange range) async {

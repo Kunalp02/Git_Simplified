@@ -1,5 +1,6 @@
 import '../models/transaction.dart';
 import '../utils/month_range.dart';
+import '../utils/payment_dedupe.dart';
 import 'database_service.dart';
 import 'payment_parser.dart';
 
@@ -26,11 +27,13 @@ class TransactionImporter {
       return false;
     }
 
-    if (await _db.existsPaymentDuplicate(
-      parsed.amount,
-      eventDate,
-      importingSource: source,
+    if (await _db.existsSimilarPayment(
+      amount: parsed.amount,
+      date: eventDate,
       merchant: parsed.merchant,
+      reference: parsed.reference,
+      source: source,
+      detailText: detailText,
     )) {
       return false;
     }

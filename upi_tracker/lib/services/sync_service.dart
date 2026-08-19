@@ -8,6 +8,7 @@ import '../models/sync_result.dart';
 import '../models/transaction.dart';
 import '../sms_background.dart';
 import '../utils/month_range.dart';
+import '../utils/payment_dedupe.dart';
 import 'active_notification_reader.dart';
 import 'database_service.dart';
 import 'notification_sync_service.dart';
@@ -127,8 +128,12 @@ class SyncService {
     return fromPhone;
   }
 
-  String _smsDedupeKey(String body, DateTime smsDate, String address) {
-    return 'sms:$address:${smsDate.millisecondsSinceEpoch}:$body';
+  String _smsDedupeKey(String body, String address, String? reference) {
+    return PaymentDedupe.smsDedupeKey(
+      address: address,
+      body: body,
+      reference: reference,
+    );
   }
 
   Future<void> _prepareCurrentMonthScope(MonthRange month) async {
@@ -154,11 +159,12 @@ class SyncService {
       return false;
     }
 
-    final dedupeKey = _smsDedupeKey(body, smsDate, address);
     final parsed = PaymentParser.parseSmsAggressive(body, address: address);
     if (parsed == null) {
       return false;
     }
+
+    final dedupeKey = _smsDedupeKey(body, address, parsed.reference);
 
     return await _importer.import(
       parsed: parsed,
@@ -250,10 +256,6 @@ class SyncService {
         continue;
       }
 
-      final dedupeKey = notification.id.isNotEmpty
-          ? 'notif:${notification.id}'
-          : 'notif:${notification.packageName}:${notification.title}:${notification.text}:${notification.postTimeMs}';
-
       final parsed = PaymentParser.parseText(
         notification.text,
         title: notification.title,
@@ -267,6 +269,14 @@ class SyncService {
       final eventDate = notification.postTimeMs > 0
           ? DateTime.fromMillisecondsSinceEpoch(notification.postTimeMs)
           : DateTime.now();
+
+      final dedupeKey = PaymentDedupe.notificationDedupeKey(
+        packageName: notification.packageName,
+        amount: parsed.amount,
+        date: eventDate,
+        reference: parsed.reference,
+        merchant: parsed.merchant,
+      );
 
       if (await _importer.import(
         parsed: parsed,
@@ -311,12 +321,15 @@ class SyncService {
       smsImported = smsResult.imported;
     }
 
+    final duplicatesRemoved = await _db.deduplicateMonth(month);
+
     return SyncResult(
       monthLabel: month.label,
       smsScanned: smsScanned,
       smsImported: smsImported,
       notificationScanned: notificationScanned,
       notificationImported: notificationImported,
+      duplicatesRemoved: duplicatesRemoved,
     );
   }
 

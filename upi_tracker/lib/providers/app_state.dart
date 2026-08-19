@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/app_settings.dart';
@@ -26,17 +28,20 @@ class AppState extends ChangeNotifier {
   Map<String, double> monthByCategory = {};
   MonthRange monthRange = MonthRange.current();
 
+  Timer? _importRefreshTimer;
+  bool _importRefreshPending = false;
+
   Future<void> initialize() async {
     settings = await _sync.loadSettings();
     monthRange = MonthRange.current();
     await _refreshPermissionStatus();
 
     await _sync.startNotificationListener(
-      onImported: () => refresh(silent: true),
+      onImported: _scheduleImportRefresh,
     );
 
     await _sync.startSmsListener(
-      onImported: () => refresh(silent: true),
+      onImported: _scheduleImportRefresh,
     );
 
     if (notificationAccessGranted || smsPermissionGranted) {
@@ -51,6 +56,19 @@ class AppState extends ChangeNotifier {
     await refresh();
   }
 
+  Future<void> _scheduleImportRefresh() async {
+    _importRefreshPending = true;
+    _importRefreshTimer?.cancel();
+    _importRefreshTimer = Timer(const Duration(milliseconds: 600), () async {
+      if (!_importRefreshPending) {
+        return;
+      }
+      _importRefreshPending = false;
+      await _db.deduplicateMonth(MonthRange.current());
+      await refresh(silent: true);
+    });
+  }
+
   void _applySyncResult(SyncResult result) {
     lastSyncResult = result;
     lastImportedCount = result.totalImported;
@@ -59,11 +77,18 @@ class AppState extends ChangeNotifier {
 
   String _formatSyncMessage(SyncResult result) {
     final month = result.monthLabel.isNotEmpty ? result.monthLabel : monthRange.label;
+    final duplicateNote = result.duplicatesRemoved > 0
+        ? ' Removed ${result.duplicatesRemoved} duplicate(s).'
+        : '';
 
     if (result.totalImported > 0) {
       return '$month: imported ${result.totalImported} payment(s) '
           '(${result.notificationImported} notifications, ${result.smsImported} SMS). '
-          'Scanned ${result.smsScanned} SMS this month.';
+          'Scanned ${result.smsScanned} SMS this month.$duplicateNote';
+    }
+
+    if (result.duplicatesRemoved > 0) {
+      return '$month: removed ${result.duplicatesRemoved} duplicate payment(s).';
     }
 
     if (result.smsScanned > 0 || result.notificationScanned > 0) {
@@ -116,7 +141,7 @@ class AppState extends ChangeNotifier {
   Future<void> refreshTrackingStatus() async {
     await _refreshPermissionStatus();
     if (notificationAccessGranted) {
-      await _sync.startNotificationListener(onImported: () => refresh(silent: true));
+      await _sync.startNotificationListener(onImported: _scheduleImportRefresh);
     }
     notifyListeners();
   }
@@ -164,7 +189,7 @@ class AppState extends ChangeNotifier {
     await Future<void>.delayed(const Duration(seconds: 1));
     await _refreshPermissionStatus();
     if (notificationAccessGranted) {
-      await _sync.startNotificationListener(onImported: () => refresh(silent: true));
+      await _sync.startNotificationListener(onImported: _scheduleImportRefresh);
       await syncCurrentMonth();
     }
     notifyListeners();

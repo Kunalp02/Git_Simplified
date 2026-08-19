@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:smart_notification_listener/smart_notification_listener.dart';
 
 import '../utils/month_range.dart';
+import '../utils/payment_dedupe.dart';
 import 'payment_parser.dart';
 import 'transaction_importer.dart';
 
@@ -57,12 +58,18 @@ class NotificationSyncService {
     });
   }
 
-  String _dedupeKey(SmartNotification event) {
-    if (event.id.isNotEmpty) {
-      return 'notif:${event.id}';
-    }
-    final receivedAt = event.receivedAt.trim();
-    return 'notif:${event.packageName}:${event.title}:${event.text}:$receivedAt';
+  String _dedupeKey({
+    required SmartNotification event,
+    required ParsedPayment parsed,
+    required DateTime eventDate,
+  }) {
+    return PaymentDedupe.notificationDedupeKey(
+      packageName: event.packageName,
+      amount: parsed.amount,
+      date: eventDate,
+      reference: parsed.reference,
+      merchant: parsed.merchant,
+    );
   }
 
   String _combinedNotificationText(SmartNotification event) {
@@ -98,8 +105,6 @@ class NotificationSyncService {
       return;
     }
 
-    final dedupeKey = _dedupeKey(event);
-
     final parsed = PaymentParser.parseText(
       combined,
       title: event.title,
@@ -112,6 +117,7 @@ class NotificationSyncService {
 
     final eventDate = _parseEventDate(event.receivedAt);
     final month = MonthRange.current();
+    final dedupeKey = _dedupeKey(event: event, parsed: parsed, eventDate: eventDate);
 
     final imported = await _importer.import(
       parsed: parsed,
