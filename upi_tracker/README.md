@@ -1,16 +1,39 @@
-# upi_tracker
+# UPI Tracker
 
-A new Flutter project.
+Automatically track daily UPI spending from bank SMS and payment app notifications on Android.
 
-## Getting Started
+**Current version:** 1.2.2+9
 
-This project is a starting point for a Flutter application.
+## Documentation
 
-A few resources to get you started if this is your first Flutter project:
+Full project documentation (architecture, build story, parsing, dedupe, permissions, troubleshooting):
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+- **PDF:** [docs/UPI_Tracker_Documentation.pdf](docs/UPI_Tracker_Documentation.pdf)
+- **HTML:** [docs/UPI_Tracker_Documentation.html](docs/UPI_Tracker_Documentation.html)
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Regenerate PDF after editing HTML:
+
+```bash
+./docs/generate_pdf.sh
+```
+
+## Releases
+
+Download APK from [GitHub Releases](https://github.com/Kunalp02/Git_Simplified/releases) (`upi-tracker-v*` tags).
+
+## Quick start (developers)
+
+```bash
+flutter pub get
+flutter run
+flutter test
+flutter build apk --release
+```
+
+## Permissions (device)
+
+1. Notification access (GPay, PhonePe, Paytm) — recommended
+2. SMS permission (bank debit SMS)
+3. Battery unrestricted (optional, for background SMS on some phones)
+
+After install: open **Settings** → **Sync now** once.
