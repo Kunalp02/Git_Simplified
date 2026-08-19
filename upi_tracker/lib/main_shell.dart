@@ -42,7 +42,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      context.read<AppState>().refreshTrackingStatus();
+      final appState = context.read<AppState>();
+      appState.refreshTrackingStatus();
+      appState.syncCurrentMonth(silent: true);
     }
   }
 

@@ -299,7 +299,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _settingsTile(
           icon: Icons.sync_rounded,
           title: 'Sync now',
-          subtitle: state.syncMessage ?? 'Re-scan notifications + last 30 days of SMS',
+          subtitle: state.syncMessage ?? 'Re-scan ${state.monthRange.label} SMS + notifications',
           iconColor: const Color(0xFF8B5CF6),
           onTap: state.loading ? () {} : state.syncAll,
         ),

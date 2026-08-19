@@ -2,6 +2,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart' hide Transaction;
 
 import '../models/transaction.dart';
+import '../utils/month_range.dart';
 
 class DatabaseService {
   DatabaseService._();
@@ -23,25 +24,39 @@ class DatabaseService {
 
     return openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
-        await db.execute('''
-          CREATE TABLE transactions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            amount REAL NOT NULL,
-            merchant TEXT NOT NULL,
-            category TEXT NOT NULL,
-            raw_sms TEXT NOT NULL,
-            sms_date INTEGER NOT NULL,
-            created_at INTEGER NOT NULL,
-            source TEXT NOT NULL,
-            is_expense INTEGER NOT NULL
-          )
-        ''');
-        await db.execute(
-          'CREATE UNIQUE INDEX idx_raw_sms ON transactions(raw_sms)',
-        );
+        await _createSchema(db);
       },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            'ALTER TABLE transactions ADD COLUMN detail_text TEXT NOT NULL DEFAULT \'\'',
+          );
+          await db.execute('ALTER TABLE transactions ADD COLUMN reference TEXT');
+        }
+      },
+    );
+  }
+
+  Future<void> _createSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        amount REAL NOT NULL,
+        merchant TEXT NOT NULL,
+        category TEXT NOT NULL,
+        raw_sms TEXT NOT NULL,
+        detail_text TEXT NOT NULL DEFAULT '',
+        reference TEXT,
+        sms_date INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        is_expense INTEGER NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE UNIQUE INDEX idx_raw_sms ON transactions(raw_sms)',
     );
   }
 
@@ -56,22 +71,50 @@ class DatabaseService {
     return rows.isNotEmpty;
   }
 
-  Future<bool> existsCrossSourceDuplicate(
+  /// Prevents the same real payment from SMS + notification appearing twice.
+  Future<bool> existsPaymentDuplicate(
     double amount,
     DateTime date,
-    String importingSource, {
-    Duration window = const Duration(minutes: 3),
+    {required String importingSource,
+    String? merchant,
+    Duration window = const Duration(minutes: 10),
   }) async {
     final db = await database;
     final start = date.millisecondsSinceEpoch - window.inMilliseconds;
     final end = date.millisecondsSinceEpoch + window.inMilliseconds;
+
     final rows = await db.query(
       'transactions',
       where: 'amount = ? AND sms_date >= ? AND sms_date <= ? AND source != ?',
       whereArgs: [amount, start, end, importingSource],
       limit: 1,
     );
-    return rows.isNotEmpty;
+    if (rows.isNotEmpty) {
+      return true;
+    }
+
+    if (merchant != null &&
+        merchant.trim().isNotEmpty &&
+        merchant != 'Unknown merchant') {
+      final merchantRows = await db.query(
+        'transactions',
+        where: 'amount = ? AND merchant = ? AND sms_date >= ? AND sms_date <= ?',
+        whereArgs: [amount, merchant, start, end],
+        limit: 1,
+      );
+      return merchantRows.isNotEmpty;
+    }
+
+    return false;
+  }
+
+  Future<void> deleteOutsideMonth(MonthRange range) async {
+    final db = await database;
+    await db.delete(
+      'transactions',
+      where: 'sms_date < ? OR sms_date >= ?',
+      whereArgs: [range.start.millisecondsSinceEpoch, range.endExclusive.millisecondsSinceEpoch],
+    );
   }
 
   Future<void> clearAllTransactions() async {
@@ -107,9 +150,11 @@ class DatabaseService {
       args.add(end.millisecondsSinceEpoch);
     }
     if (search != null && search.trim().isNotEmpty) {
-      where.add('(merchant LIKE ? OR category LIKE ? OR raw_sms LIKE ?)');
+      where.add(
+        '(merchant LIKE ? OR category LIKE ? OR detail_text LIKE ? OR reference LIKE ? OR raw_sms LIKE ?)',
+      );
       final q = '%${search.trim()}%';
-      args.addAll([q, q, q]);
+      args.addAll([q, q, q, q, q]);
     }
 
     final rows = await db.query(

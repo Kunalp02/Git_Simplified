@@ -28,9 +28,9 @@ class HomeScreen extends StatelessWidget {
           SliverToBoxAdapter(
             child: Padding(
               padding: AppLayout.headerPadding(context),
-              child: const ScreenHeader(
+              child: ScreenHeader(
                 title: 'UPI Tracker',
-                subtitle: 'Stay aware of every swipe',
+                subtitle: '${state.monthRange.label} · current month only',
               ),
             ),
           ),

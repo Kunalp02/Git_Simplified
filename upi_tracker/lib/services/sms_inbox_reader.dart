@@ -9,10 +9,20 @@ class SmsInboxReader {
   static const _channel = MethodChannel('com.upitracker.upi_tracker/sms');
 
   Future<List<RawSmsMessage>> fetchSince(DateTime since) async {
+    return fetchInRange(since: since, until: DateTime.now().add(const Duration(days: 1)));
+  }
+
+  Future<List<RawSmsMessage>> fetchInRange({
+    required DateTime since,
+    required DateTime until,
+  }) async {
     try {
       final raw = await _channel.invokeMethod<List<dynamic>>(
         'getInboxMessages',
-        {'sinceMs': since.millisecondsSinceEpoch},
+        {
+          'sinceMs': since.millisecondsSinceEpoch,
+          'untilMs': until.millisecondsSinceEpoch,
+        },
       );
       if (raw == null) {
         return [];

@@ -21,6 +21,8 @@ class TransactionTile extends StatefulWidget {
 }
 
 class _TransactionTileState extends State<TransactionTile> {
+  bool _expanded = false;
+
   IconData _iconForCategory(String category) {
     switch (category) {
       case 'Food':
@@ -42,9 +44,23 @@ class _TransactionTileState extends State<TransactionTile> {
     }
   }
 
+  String _sourceLabel(String source) {
+    switch (source) {
+      case 'notification':
+        return 'Notification';
+      case 'sms':
+        return 'SMS';
+      case 'manual':
+        return 'Manual';
+      default:
+        return source;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final color = AppColors.categoryColor(widget.transaction.category);
+    final detail = widget.transaction.detailText.trim();
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -69,101 +85,143 @@ class _TransactionTileState extends State<TransactionTile> {
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: widget.onDelete != null
-                ? () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          '${widget.transaction.merchant} • ${formatCurrency(widget.transaction.amount)}',
-                        ),
-                        action: SnackBarAction(
-                          label: 'Delete',
-                          onPressed: widget.onDelete!,
-                        ),
-                      ),
-                    );
-                  }
-                : null,
+            onTap: () => setState(() => _expanded = !_expanded),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(_iconForCategory(widget.transaction.category), color: color, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.transaction.merchant,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                height: 1.25,
-                              ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                        child: Icon(_iconForCategory(widget.transaction.category), color: color, size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _CategoryBadge(label: widget.transaction.category, color: color),
-                            _SourceBadge(source: widget.transaction.source),
+                            Text(
+                              widget.transaction.merchant,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.25,
+                                  ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                _CategoryBadge(label: widget.transaction.category, color: color),
+                                _SourceBadge(source: widget.transaction.source),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              formatDate(widget.transaction.smsDate),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: AppColors.textMuted,
+                                  ),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          formatDate(widget.transaction.smsDate),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: AppColors.textMuted,
-                              ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        formatCurrency(widget.transaction.amount),
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
-                            ),
                       ),
-                      if (widget.onDelete != null) ...[
-                        const SizedBox(height: 4),
-                        InkWell(
-                          onTap: widget.onDelete,
-                          borderRadius: BorderRadius.circular(8),
-                          child: const Padding(
-                            padding: EdgeInsets.all(4),
-                            child: Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.textMuted),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            formatCurrency(widget.transaction.amount),
+                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textPrimary,
+                                ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 4),
+                          Icon(
+                            _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                            size: 20,
+                            color: AppColors.textMuted,
+                          ),
+                        ],
+                      ),
                     ],
                   ),
+                  if (_expanded) ...[
+                    const SizedBox(height: 12),
+                    const Divider(height: 1),
+                    const SizedBox(height: 12),
+                    _DetailRow(label: 'Source', value: _sourceLabel(widget.transaction.source)),
+                    if (widget.transaction.reference != null)
+                      _DetailRow(label: 'Reference', value: widget.transaction.reference!),
+                    if (detail.isNotEmpty)
+                      _DetailRow(label: 'Message', value: detail),
+                    if (widget.onDelete != null) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: widget.onDelete,
+                          icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                          label: const Text('Delete'),
+                          style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                        ),
+                      ),
+                    ],
+                  ],
                 ],
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _DetailRow({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: AppColors.textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
+          ),
+        ],
       ),
     );
   }

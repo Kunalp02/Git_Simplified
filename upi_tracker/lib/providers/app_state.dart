@@ -5,6 +5,7 @@ import '../models/sync_result.dart';
 import '../models/transaction.dart';
 import '../services/database_service.dart';
 import '../services/sync_service.dart';
+import '../utils/month_range.dart';
 
 class AppState extends ChangeNotifier {
   final DatabaseService _db = DatabaseService.instance;
@@ -23,9 +24,11 @@ class AppState extends ChangeNotifier {
   double weekTotal = 0;
   double monthTotal = 0;
   Map<String, double> monthByCategory = {};
+  MonthRange monthRange = MonthRange.current();
 
   Future<void> initialize() async {
     settings = await _sync.loadSettings();
+    monthRange = MonthRange.current();
     await _refreshPermissionStatus();
 
     await _sync.startNotificationListener(
@@ -55,17 +58,20 @@ class AppState extends ChangeNotifier {
   }
 
   String _formatSyncMessage(SyncResult result) {
+    final month = result.monthLabel.isNotEmpty ? result.monthLabel : monthRange.label;
+
     if (result.totalImported > 0) {
-      return 'Imported ${result.totalImported} payment(s): '
-          '${result.notificationImported} from notifications, ${result.smsImported} from SMS.';
+      return '$month: imported ${result.totalImported} payment(s) '
+          '(${result.notificationImported} notifications, ${result.smsImported} SMS). '
+          'Scanned ${result.smsScanned} SMS this month.';
     }
 
     if (result.smsScanned > 0 || result.notificationScanned > 0) {
-      return 'Sync complete. Scanned ${result.notificationScanned} notifications and '
-          '${result.smsScanned} SMS — no new payments found (already imported or not recognized).';
+      return '$month: scanned ${result.smsScanned} SMS and ${result.notificationScanned} notifications. '
+          'No new payments found (already imported or not recognized).';
     }
 
-    return 'Sync complete. Grant notification access or SMS permission if nothing was scanned.';
+    return '$month: grant notification access and SMS permission, then sync again.';
   }
 
   Future<void> _refreshPermissionStatus() async {
@@ -81,18 +87,20 @@ class AppState extends ChangeNotifier {
     }
 
     try {
+      monthRange = MonthRange.current();
       final now = DateTime.now();
       final startOfDay = DateTime(now.year, now.month, now.day);
       final startOfWeek = startOfDay.subtract(Duration(days: now.weekday - 1));
-      final endOfWeek = startOfWeek.add(const Duration(days: 7));
-      final startOfMonth = DateTime(now.year, now.month, 1);
-      final startOfNextMonth = DateTime(now.year, now.month + 1, 1);
 
-      transactions = await _db.getTransactions();
+      transactions = await _db.getTransactions(
+        start: monthRange.start,
+        end: monthRange.endExclusive,
+        orderBy: 'sms_date DESC',
+      );
       todayTotal = await _db.sumBetween(startOfDay, startOfDay.add(const Duration(days: 1)));
-      weekTotal = await _db.sumBetween(startOfWeek, endOfWeek);
-      monthTotal = await _db.sumBetween(startOfMonth, startOfNextMonth);
-      monthByCategory = await _db.categoryTotalsBetween(startOfMonth, startOfNextMonth);
+      weekTotal = await _db.sumBetween(startOfWeek, startOfWeek.add(const Duration(days: 7)));
+      monthTotal = await _db.sumBetween(monthRange.start, monthRange.endExclusive);
+      monthByCategory = await _db.categoryTotalsBetween(monthRange.start, monthRange.endExclusive);
     } catch (e) {
       error = e.toString();
     }
@@ -113,28 +121,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> requestNotificationAccess() async {
-    await _sync.openNotificationSettings();
-    await Future<void>.delayed(const Duration(seconds: 1));
-    await _refreshPermissionStatus();
-    if (notificationAccessGranted) {
-      await _sync.startNotificationListener(onImported: () => refresh(silent: true));
-      await syncAll();
+  Future<void> syncCurrentMonth({bool silent = false}) async {
+    if (!silent) {
+      loading = true;
+      error = null;
+      syncMessage = null;
+      notifyListeners();
     }
-    notifyListeners();
-  }
-
-  Future<void> requestSmsPermission() async {
-    await _sync.requestSmsPermission();
-    await _refreshPermissionStatus();
-    notifyListeners();
-  }
-
-  Future<void> syncAll() async {
-    loading = true;
-    error = null;
-    syncMessage = null;
-    notifyListeners();
 
     try {
       await _refreshPermissionStatus();
@@ -147,20 +140,43 @@ class AppState extends ChangeNotifier {
 
       if (!notificationAccessGranted && !smsPermissionGranted) {
         error = 'Enable Notification Access (recommended) or SMS permission in Settings.';
-        loading = false;
-        notifyListeners();
+        if (!silent) {
+          loading = false;
+          notifyListeners();
+        }
         return;
       }
 
       final result = await _sync.syncAll();
       _applySyncResult(result);
-      await refresh();
+      await refresh(silent: silent);
     } catch (e) {
       error = e.toString();
-      loading = false;
-      notifyListeners();
+      if (!silent) {
+        loading = false;
+        notifyListeners();
+      }
     }
   }
+
+  Future<void> requestNotificationAccess() async {
+    await _sync.openNotificationSettings();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    await _refreshPermissionStatus();
+    if (notificationAccessGranted) {
+      await _sync.startNotificationListener(onImported: () => refresh(silent: true));
+      await syncCurrentMonth();
+    }
+    notifyListeners();
+  }
+
+  Future<void> requestSmsPermission() async {
+    await _sync.requestSmsPermission();
+    await _refreshPermissionStatus();
+    notifyListeners();
+  }
+
+  Future<void> syncAll() => syncCurrentMonth();
 
   Future<void> clearAllHistory() async {
     loading = true;

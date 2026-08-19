@@ -7,11 +7,13 @@ import '../models/raw_sms_message.dart';
 import '../models/sync_result.dart';
 import '../models/transaction.dart';
 import '../sms_background.dart';
+import '../utils/month_range.dart';
 import 'active_notification_reader.dart';
 import 'database_service.dart';
 import 'notification_sync_service.dart';
 import 'payment_parser.dart';
 import 'sms_inbox_reader.dart';
+import 'transaction_importer.dart';
 
 class SyncService {
   SyncService._();
@@ -22,12 +24,15 @@ class SyncService {
   final NotificationSyncService _notifications = NotificationSyncService.instance;
   final ActiveNotificationReader _activeNotifications = ActiveNotificationReader.instance;
   final SmsInboxReader _smsInboxReader = SmsInboxReader.instance;
+  final TransactionImporter _importer = TransactionImporter.instance;
 
   static const _prefsDailyBudgetKey = 'daily_budget';
   static const _prefsMonthlyBudgetKey = 'monthly_budget';
-  static const _prefsLastSmsSyncKey = 'last_sms_sync_ms';
+  static const _prefsTrackedMonthKey = 'tracked_month_key';
 
   bool _smsListenerStarted = false;
+
+  MonthRange get currentMonth => MonthRange.current();
 
   Future<bool> requestSmsPermission() async {
     final status = await Permission.sms.request();
@@ -105,34 +110,17 @@ class SyncService {
     return 'sms:$address:${smsDate.millisecondsSinceEpoch}:$body';
   }
 
-  Future<bool> _importParsedPayment({
-    required ParsedPayment parsed,
-    required String dedupeKey,
-    required DateTime eventDate,
-    required String source,
-  }) async {
-    if (await _db.existsByDedupeKey(dedupeKey)) {
-      return false;
+  Future<void> _prepareCurrentMonthScope(MonthRange month) async {
+    final prefs = await SharedPreferences.getInstance();
+    final monthKey = '${month.start.year}-${month.start.month}';
+    final previousKey = prefs.getString(_prefsTrackedMonthKey);
+
+    if (previousKey != monthKey) {
+      await _db.deleteOutsideMonth(month);
+      await prefs.setString(_prefsTrackedMonthKey, monthKey);
+    } else {
+      await _db.deleteOutsideMonth(month);
     }
-
-    if (await _db.existsCrossSourceDuplicate(parsed.amount, eventDate, source)) {
-      return false;
-    }
-
-    final now = DateTime.now();
-    final transaction = Transaction(
-      amount: parsed.amount,
-      merchant: parsed.merchant,
-      category: parsed.category,
-      rawSms: dedupeKey,
-      smsDate: eventDate,
-      createdAt: now,
-      source: source,
-      isExpense: parsed.isExpense,
-    );
-
-    final id = await _db.insertTransaction(transaction);
-    return id > 0;
   }
 
   Future<bool> _importSmsMessage({
@@ -140,26 +128,32 @@ class SyncService {
     required String body,
     required DateTime smsDate,
   }) async {
-    final dedupeKey = _smsDedupeKey(body, smsDate, address);
-    if (await _db.existsByDedupeKey(dedupeKey)) {
+    final month = currentMonth;
+    if (!month.contains(smsDate)) {
       return false;
     }
 
-    final parsed = PaymentParser.parseSms(body, address: address);
+    final dedupeKey = _smsDedupeKey(body, smsDate, address);
+    final parsed = PaymentParser.parseSmsAggressive(body, address: address);
     if (parsed == null) {
       return false;
     }
 
-    return await _importParsedPayment(
+    return await _importer.import(
       parsed: parsed,
       dedupeKey: dedupeKey,
       eventDate: smsDate,
       source: 'sms',
+      detailText: body,
+      month: month,
     );
   }
 
-  Future<List<RawSmsMessage>> _loadSmsMessages(DateTime since) async {
-    final nativeMessages = await _smsInboxReader.fetchSince(since);
+  Future<List<RawSmsMessage>> _loadSmsMessages(MonthRange month) async {
+    final nativeMessages = await _smsInboxReader.fetchInRange(
+      since: month.start,
+      until: month.endExclusive,
+    );
     if (nativeMessages.isNotEmpty) {
       return nativeMessages;
     }
@@ -170,9 +164,10 @@ class SyncService {
 
     final telephonyMessages = await _telephony.getInboxSms(
       columns: [SmsColumn.ADDRESS, SmsColumn.BODY, SmsColumn.DATE],
-      filter: SmsFilter.where(SmsColumn.DATE).greaterThanOrEqualTo(
-        since.millisecondsSinceEpoch.toString(),
-      ),
+      filter: SmsFilter.where(SmsColumn.DATE)
+          .greaterThanOrEqualTo(month.start.millisecondsSinceEpoch.toString())
+          .and(SmsColumn.DATE)
+          .lessThan(month.endExclusive.millisecondsSinceEpoch.toString()),
       sortOrder: [OrderBy(SmsColumn.DATE, sort: Sort.ASC)],
     );
 
@@ -186,19 +181,14 @@ class SyncService {
         .toList();
   }
 
-  Future<({int scanned, int imported})> syncSms({
-    int lookbackDays = 90,
-  }) async {
+  Future<({int scanned, int imported})> syncSms(MonthRange month) async {
     if (!await hasSmsPermission()) {
       return (scanned: 0, imported: 0);
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    final now = DateTime.now();
-    final start = now.subtract(Duration(days: lookbackDays));
-
-    final messages = await _loadSmsMessages(start);
+    final messages = await _loadSmsMessages(month);
     int imported = 0;
+    final now = DateTime.now();
 
     for (final message in messages) {
       final smsDate = _normalizeSmsDate(message.dateMs, now);
@@ -211,20 +201,29 @@ class SyncService {
       }
     }
 
-    await prefs.setInt(_prefsLastSmsSyncKey, now.millisecondsSinceEpoch);
     return (scanned: messages.length, imported: imported);
   }
 
-  Future<({int scanned, int imported})> syncActiveNotifications() async {
+  Future<({int scanned, int imported})> syncActiveNotifications(MonthRange month) async {
     if (!await hasNotificationPermission()) {
       return (scanned: 0, imported: 0);
     }
 
     final notifications = await _activeNotifications.fetchActiveNotifications();
     int imported = 0;
+    int scanned = 0;
 
     for (final notification in notifications) {
-      if (!notification.isPaymentRelated) {
+      if (!PaymentParser.isPaymentPackage(notification.packageName)) {
+        continue;
+      }
+
+      scanned++;
+
+      final combined = notification.text.trim().isNotEmpty
+          ? '${notification.title} ${notification.text}'.trim()
+          : notification.title.trim();
+      if (combined.isEmpty) {
         continue;
       }
 
@@ -246,24 +245,29 @@ class SyncService {
           ? DateTime.fromMillisecondsSinceEpoch(notification.postTimeMs)
           : DateTime.now();
 
-      if (await _importParsedPayment(
+      if (await _importer.import(
         parsed: parsed,
         dedupeKey: dedupeKey,
         eventDate: eventDate,
         source: 'notification',
+        detailText: combined,
+        month: month,
       )) {
         imported++;
       }
     }
 
-    return (scanned: notifications.length, imported: imported);
+    return (scanned: scanned, imported: imported);
   }
 
-  Future<SyncResult> syncAll({int smsLookbackDays = 90}) async {
+  Future<SyncResult> syncAll() async {
+    final month = currentMonth;
+
     if (!await hasSmsPermission()) {
       await requestSmsPermission();
     }
 
+    await _prepareCurrentMonthScope(month);
     await startSmsListener();
 
     int smsScanned = 0;
@@ -273,18 +277,19 @@ class SyncService {
 
     if (await hasNotificationPermission()) {
       await _notifications.startService();
-      final notifResult = await syncActiveNotifications();
+      final notifResult = await syncActiveNotifications(month);
       notificationScanned = notifResult.scanned;
       notificationImported = notifResult.imported;
     }
 
     if (await hasSmsPermission()) {
-      final smsResult = await syncSms(lookbackDays: smsLookbackDays);
+      final smsResult = await syncSms(month);
       smsScanned = smsResult.scanned;
       smsImported = smsResult.imported;
     }
 
     return SyncResult(
+      monthLabel: month.label,
       smsScanned: smsScanned,
       smsImported: smsImported,
       notificationScanned: notificationScanned,
@@ -295,7 +300,7 @@ class SyncService {
   Future<void> clearAllHistory() async {
     await _db.clearAllTransactions();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_prefsLastSmsSyncKey);
+    await prefs.remove(_prefsTrackedMonthKey);
   }
 
   Future<Transaction> addManualTransaction({
@@ -313,6 +318,7 @@ class SyncService {
       merchant: merchant,
       category: category,
       rawSms: dedupeKey,
+      detailText: 'Manual entry',
       smsDate: smsDate,
       createdAt: now,
       source: 'manual',

@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:smart_notification_listener/smart_notification_listener.dart';
 
-import '../models/transaction.dart';
-import 'database_service.dart';
+import '../utils/month_range.dart';
 import 'payment_parser.dart';
+import 'transaction_importer.dart';
 
 typedef OnTransactionImported = Future<void> Function();
 
@@ -13,7 +13,7 @@ class NotificationSyncService {
   static final NotificationSyncService instance = NotificationSyncService._();
 
   final SmartNotificationListener _listener = SmartNotificationListener();
-  final DatabaseService _db = DatabaseService.instance;
+  final TransactionImporter _importer = TransactionImporter.instance;
 
   StreamSubscription<SmartNotification>? _subscription;
   Timer? _healthTimer;
@@ -89,15 +89,16 @@ class NotificationSyncService {
       return;
     }
 
+    if (!PaymentParser.isPaymentPackage(event.packageName)) {
+      return;
+    }
+
     final combined = _combinedNotificationText(event);
     if (combined.isEmpty) {
       return;
     }
 
     final dedupeKey = _dedupeKey(event);
-    if (await _db.existsByDedupeKey(dedupeKey)) {
-      return;
-    }
 
     final parsed = PaymentParser.parseText(
       combined,
@@ -110,25 +111,18 @@ class NotificationSyncService {
     }
 
     final eventDate = _parseEventDate(event.receivedAt);
-    if (await _db.existsCrossSourceDuplicate(parsed.amount, eventDate, 'notification')) {
-      return;
-    }
+    final month = MonthRange.current();
 
-    final now = DateTime.now();
-
-    final transaction = Transaction(
-      amount: parsed.amount,
-      merchant: parsed.merchant,
-      category: parsed.category,
-      rawSms: dedupeKey,
-      smsDate: eventDate,
-      createdAt: now,
+    final imported = await _importer.import(
+      parsed: parsed,
+      dedupeKey: dedupeKey,
+      eventDate: eventDate,
       source: 'notification',
-      isExpense: parsed.isExpense,
+      detailText: combined,
+      month: month,
     );
 
-    final id = await _db.insertTransaction(transaction);
-    if (id > 0 && _onImported != null) {
+    if (imported && _onImported != null) {
       await _onImported!();
     }
   }

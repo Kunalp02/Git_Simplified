@@ -28,33 +28,34 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "getInboxMessages" -> {
                         val sinceMs = call.argument<Long>("sinceMs") ?: 0L
-                        result.success(readInboxMessages(sinceMs))
+                        val untilMs = call.argument<Long>("untilMs") ?: Long.MAX_VALUE
+                        result.success(readInboxMessages(sinceMs, untilMs))
                     }
                     else -> result.notImplemented()
                 }
             }
     }
 
-    private fun readInboxMessages(sinceMs: Long): List<Map<String, Any>> {
+    private fun readInboxMessages(sinceMs: Long, untilMs: Long): List<Map<String, Any>> {
         val messages = mutableListOf<Map<String, Any>>()
         val seen = HashSet<String>()
 
         readFromUri(
             uri = Uri.parse("content://sms/inbox"),
             sinceMs = sinceMs,
+            untilMs = untilMs,
             messages = messages,
             seen = seen,
         )
 
-        if (messages.isEmpty()) {
-            readFromUri(
-                uri = Telephony.Sms.CONTENT_URI,
-                sinceMs = sinceMs,
-                messages = messages,
-                seen = seen,
-                inboxOnly = true,
-            )
-        }
+        readFromUri(
+            uri = Telephony.Sms.CONTENT_URI,
+            sinceMs = sinceMs,
+            untilMs = untilMs,
+            messages = messages,
+            seen = seen,
+            inboxOnly = true,
+        )
 
         return messages.sortedBy { it["dateMs"] as Long }
     }
@@ -62,6 +63,7 @@ class MainActivity : FlutterActivity() {
     private fun readFromUri(
         uri: Uri,
         sinceMs: Long,
+        untilMs: Long,
         messages: MutableList<Map<String, Any>>,
         seen: HashSet<String>,
         inboxOnly: Boolean = false,
@@ -74,15 +76,19 @@ class MainActivity : FlutterActivity() {
         )
 
         val selection = if (inboxOnly) {
-            "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.TYPE} = ?"
+            "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.DATE} < ? AND ${Telephony.Sms.TYPE} = ?"
         } else {
-            "${Telephony.Sms.DATE} >= ?"
+            "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.DATE} < ?"
         }
 
         val selectionArgs = if (inboxOnly) {
-            arrayOf(sinceMs.toString(), Telephony.Sms.MESSAGE_TYPE_INBOX.toString())
+            arrayOf(
+                sinceMs.toString(),
+                untilMs.toString(),
+                Telephony.Sms.MESSAGE_TYPE_INBOX.toString(),
+            )
         } else {
-            arrayOf(sinceMs.toString())
+            arrayOf(sinceMs.toString(), untilMs.toString())
         }
 
         val cursor = contentResolver.query(

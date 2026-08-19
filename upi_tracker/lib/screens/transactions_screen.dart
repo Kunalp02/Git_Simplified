@@ -86,8 +86,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             child: Padding(
               padding: AppLayout.headerPadding(context),
               child: ScreenHeader(
-                title: 'All transactions',
-                subtitle: '${filtered.length} shown · ${state.transactions.length} total',
+                title: 'This month',
+                subtitle: '${state.monthRange.label} · ${filtered.length} payments',
               ),
             ),
           ),

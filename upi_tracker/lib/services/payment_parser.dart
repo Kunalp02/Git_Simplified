@@ -4,12 +4,14 @@ class ParsedPayment {
   final double amount;
   final String merchant;
   final String category;
+  final String? reference;
   final bool isExpense;
 
   const ParsedPayment({
     required this.amount,
     required this.merchant,
     required this.category,
+    this.reference,
     required this.isExpense,
   });
 }
@@ -171,6 +173,73 @@ class PaymentParser {
     'in.amazon.mShop.android.shopping',
   };
 
+  /// Aggressive parse for bank SMS — used during monthly inbox scan.
+  static ParsedPayment? parseSmsAggressive(String body, {String? address}) {
+    final parsed = parseSms(body, address: address);
+    if (parsed != null) {
+      return parsed;
+    }
+
+    if (!isPaymentSender(address)) {
+      return null;
+    }
+
+    final normalized = _normalize(body);
+    if (normalized.isEmpty || _skipPatterns.any((p) => p.hasMatch(normalized))) {
+      return null;
+    }
+
+    if (_isCreditOnly(normalized)) {
+      return null;
+    }
+
+    final amount = _extractAmount(normalized);
+    if (amount == null || amount <= 0) {
+      return null;
+    }
+
+    final hasPaymentSignal =
+        _debitPatterns.any((p) => p.hasMatch(normalized)) ||
+        _upiIndicators.any((p) => p.hasMatch(normalized));
+
+    if (!hasPaymentSignal) {
+      return null;
+    }
+
+    final merchant = _extractMerchant(normalized);
+    return ParsedPayment(
+      amount: amount,
+      merchant: merchant,
+      category: CategoryDetector.detect(merchant, normalized),
+      reference: _extractReference(normalized),
+      isExpense: true,
+    );
+  }
+
+  static bool _isCreditOnly(String text) {
+    final isCredit = _creditPatterns.any((p) => p.hasMatch(text));
+    final isDebit = _debitPatterns.any((p) => p.hasMatch(text));
+    return isCredit && !isDebit;
+  }
+
+  static final List<RegExp> _referencePatterns = [
+    RegExp(r'(?:ref(?:erence)?|txn(?:\s*id)?|upi\s*ref)\s*(?:no\.?|:)?\s*([A-Za-z0-9/-]+)', caseSensitive: false),
+    RegExp(r'(?:imps|neft|utr)\s*(?:ref(?:erence)?|no\.?|:)?\s*([A-Za-z0-9]+)', caseSensitive: false),
+  ];
+
+  static String? _extractReference(String text) {
+    for (final pattern in _referencePatterns) {
+      final match = pattern.firstMatch(text);
+      if (match != null) {
+        final ref = match.group(1)?.trim();
+        if (ref != null && ref.length >= 4) {
+          return ref.length > 32 ? ref.substring(0, 32) : ref;
+        }
+      }
+    }
+    return null;
+  }
+
   /// Parse bank / UPI SMS — never mixes sender address into payment text.
   static ParsedPayment? parseSms(String body, {String? address}) {
     final normalizedBody = _normalize(body);
@@ -233,6 +302,7 @@ class PaymentParser {
       amount: amount,
       merchant: merchant,
       category: category,
+      reference: _extractReference(combined),
       isExpense: true,
     );
   }
@@ -266,6 +336,7 @@ class PaymentParser {
       amount: amount,
       merchant: merchant,
       category: category,
+      reference: _extractReference(body),
       isExpense: true,
     );
   }
