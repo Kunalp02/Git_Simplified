@@ -110,7 +110,7 @@ class NotificationSyncService {
     }
 
     final eventDate = _parseEventDate(event.receivedAt);
-    if (await _db.existsNearDuplicate(parsed.amount, eventDate, merchant: parsed.merchant)) {
+    if (await _db.existsCrossSourceDuplicate(parsed.amount, eventDate, 'notification')) {
       return;
     }
 

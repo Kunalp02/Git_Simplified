@@ -56,30 +56,19 @@ class DatabaseService {
     return rows.isNotEmpty;
   }
 
-  Future<bool> existsNearDuplicate(
+  Future<bool> existsCrossSourceDuplicate(
     double amount,
-    DateTime date, {
-    String? merchant,
-    Duration window = const Duration(minutes: 15),
+    DateTime date,
+    String importingSource, {
+    Duration window = const Duration(minutes: 3),
   }) async {
     final db = await database;
     final start = date.millisecondsSinceEpoch - window.inMilliseconds;
     final end = date.millisecondsSinceEpoch + window.inMilliseconds;
-
-    if (merchant != null && merchant.trim().isNotEmpty && merchant != 'Unknown merchant') {
-      final rows = await db.query(
-        'transactions',
-        where: 'amount = ? AND merchant = ? AND sms_date >= ? AND sms_date <= ?',
-        whereArgs: [amount, merchant, start, end],
-        limit: 1,
-      );
-      return rows.isNotEmpty;
-    }
-
     final rows = await db.query(
       'transactions',
-      where: 'amount = ? AND sms_date >= ? AND sms_date <= ?',
-      whereArgs: [amount, start, end],
+      where: 'amount = ? AND sms_date >= ? AND sms_date <= ? AND source != ?',
+      whereArgs: [amount, start, end, importingSource],
       limit: 1,
     );
     return rows.isNotEmpty;
@@ -103,6 +92,7 @@ class DatabaseService {
     DateTime? start,
     DateTime? end,
     String? search,
+    String? orderBy = 'sms_date DESC',
   }) async {
     final db = await database;
     final where = <String>[];
@@ -126,7 +116,7 @@ class DatabaseService {
       'transactions',
       where: where.isEmpty ? null : where.join(' AND '),
       whereArgs: args.isEmpty ? null : args,
-      orderBy: 'sms_date DESC',
+      orderBy: orderBy,
     );
 
     return rows.map(Transaction.fromMap).toList();

@@ -3,12 +3,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telephony/telephony.dart';
 
 import '../models/app_settings.dart';
+import '../models/raw_sms_message.dart';
 import '../models/sync_result.dart';
 import '../models/transaction.dart';
+import '../sms_background.dart';
 import 'active_notification_reader.dart';
 import 'database_service.dart';
 import 'notification_sync_service.dart';
 import 'payment_parser.dart';
+import 'sms_inbox_reader.dart';
 
 class SyncService {
   SyncService._();
@@ -18,10 +21,13 @@ class SyncService {
   final DatabaseService _db = DatabaseService.instance;
   final NotificationSyncService _notifications = NotificationSyncService.instance;
   final ActiveNotificationReader _activeNotifications = ActiveNotificationReader.instance;
+  final SmsInboxReader _smsInboxReader = SmsInboxReader.instance;
 
   static const _prefsDailyBudgetKey = 'daily_budget';
   static const _prefsMonthlyBudgetKey = 'monthly_budget';
   static const _prefsLastSmsSyncKey = 'last_sms_sync_ms';
+
+  bool _smsListenerStarted = false;
 
   Future<bool> requestSmsPermission() async {
     final status = await Permission.sms.request();
@@ -38,6 +44,39 @@ class SyncService {
 
   Future<void> startNotificationListener({Future<void> Function()? onImported}) async {
     await _notifications.startListening(onImported: onImported);
+  }
+
+  Future<void> startSmsListener({Future<void> Function()? onImported}) async {
+    if (_smsListenerStarted || !await hasSmsPermission()) {
+      return;
+    }
+
+    _telephony.listenIncomingSms(
+      onNewMessage: (message) async {
+        final imported = await handleIncomingSms(message);
+        if (imported && onImported != null) {
+          await onImported();
+        }
+      },
+      onBackgroundMessage: smsBackgroundMessageHandler,
+      listenInBackground: true,
+    );
+    _smsListenerStarted = true;
+  }
+
+  Future<bool> handleIncomingSms(SmsMessage message) async {
+    final body = message.body ?? '';
+    if (body.isEmpty) {
+      return false;
+    }
+
+    final now = DateTime.now();
+    final smsDate = _normalizeSmsDate(message.date, now);
+    return await _importSmsMessage(
+      address: message.address ?? '',
+      body: body,
+      smsDate: smsDate,
+    );
   }
 
   Future<AppSettings> loadSettings() async {
@@ -62,9 +101,8 @@ class SyncService {
     return DateTime.fromMillisecondsSinceEpoch(ms);
   }
 
-  String _smsDedupeKey(String body, DateTime smsDate, String? address) {
-    final sender = (address ?? '').trim();
-    return 'sms:$sender:${smsDate.millisecondsSinceEpoch}:$body';
+  String _smsDedupeKey(String body, DateTime smsDate, String address) {
+    return 'sms:$address:${smsDate.millisecondsSinceEpoch}:$body';
   }
 
   Future<bool> _importParsedPayment({
@@ -77,7 +115,7 @@ class SyncService {
       return false;
     }
 
-    if (await _db.existsNearDuplicate(parsed.amount, eventDate, merchant: parsed.merchant)) {
+    if (await _db.existsCrossSourceDuplicate(parsed.amount, eventDate, source)) {
       return false;
     }
 
@@ -97,59 +135,77 @@ class SyncService {
     return id > 0;
   }
 
+  Future<bool> _importSmsMessage({
+    required String address,
+    required String body,
+    required DateTime smsDate,
+  }) async {
+    final dedupeKey = _smsDedupeKey(body, smsDate, address);
+    if (await _db.existsByDedupeKey(dedupeKey)) {
+      return false;
+    }
+
+    final parsed = PaymentParser.parseSms(body, address: address);
+    if (parsed == null) {
+      return false;
+    }
+
+    return await _importParsedPayment(
+      parsed: parsed,
+      dedupeKey: dedupeKey,
+      eventDate: smsDate,
+      source: 'sms',
+    );
+  }
+
+  Future<List<RawSmsMessage>> _loadSmsMessages(DateTime since) async {
+    final nativeMessages = await _smsInboxReader.fetchSince(since);
+    if (nativeMessages.isNotEmpty) {
+      return nativeMessages;
+    }
+
+    if (!await hasSmsPermission()) {
+      return [];
+    }
+
+    final telephonyMessages = await _telephony.getInboxSms(
+      columns: [SmsColumn.ADDRESS, SmsColumn.BODY, SmsColumn.DATE],
+      filter: SmsFilter.where(SmsColumn.DATE).greaterThanOrEqualTo(
+        since.millisecondsSinceEpoch.toString(),
+      ),
+      sortOrder: [OrderBy(SmsColumn.DATE, sort: Sort.ASC)],
+    );
+
+    return telephonyMessages
+        .map((message) => RawSmsMessage(
+              address: message.address ?? '',
+              body: message.body ?? '',
+              dateMs: message.date ?? 0,
+            ))
+        .where((m) => m.body.isNotEmpty)
+        .toList();
+  }
+
   Future<({int scanned, int imported})> syncSms({
-    bool fullRescan = true,
-    int lookbackDays = 30,
-    int overlapDays = 2,
+    int lookbackDays = 90,
   }) async {
     if (!await hasSmsPermission()) {
       return (scanned: 0, imported: 0);
     }
 
     final prefs = await SharedPreferences.getInstance();
-    final lastSyncMs = prefs.getInt(_prefsLastSmsSyncKey);
     final now = DateTime.now();
+    final start = now.subtract(Duration(days: lookbackDays));
 
-    final start = fullRescan
-        ? now.subtract(Duration(days: lookbackDays))
-        : lastSyncMs != null
-            ? DateTime.fromMillisecondsSinceEpoch(lastSyncMs)
-                .subtract(Duration(days: overlapDays))
-            : now.subtract(Duration(days: lookbackDays));
-
-    final messages = await _telephony.getInboxSms(
-      columns: [SmsColumn.ADDRESS, SmsColumn.BODY, SmsColumn.DATE],
-      filter: SmsFilter.where(SmsColumn.DATE).greaterThan(
-        start.millisecondsSinceEpoch.toString(),
-      ),
-      sortOrder: [OrderBy(SmsColumn.DATE, sort: Sort.ASC)],
-    );
-
+    final messages = await _loadSmsMessages(start);
     int imported = 0;
 
     for (final message in messages) {
-      final body = message.body ?? '';
-      if (body.isEmpty) {
-        continue;
-      }
-
-      final smsDate = _normalizeSmsDate(message.date, now);
-      final dedupeKey = _smsDedupeKey(body, smsDate, message.address);
-
-      if (await _db.existsByDedupeKey(dedupeKey)) {
-        continue;
-      }
-
-      final parsed = PaymentParser.parseText(body, title: message.address);
-      if (parsed == null) {
-        continue;
-      }
-
-      if (await _importParsedPayment(
-        parsed: parsed,
-        dedupeKey: dedupeKey,
-        eventDate: smsDate,
-        source: 'sms',
+      final smsDate = _normalizeSmsDate(message.dateMs, now);
+      if (await _importSmsMessage(
+        address: message.address,
+        body: message.body,
+        smsDate: smsDate,
       )) {
         imported++;
       }
@@ -203,14 +259,12 @@ class SyncService {
     return (scanned: notifications.length, imported: imported);
   }
 
-  /// Primary sync: notification backfill + SMS inbox rescan.
-  Future<SyncResult> syncAll({
-    bool fullSmsRescan = true,
-    int smsLookbackDays = 30,
-  }) async {
+  Future<SyncResult> syncAll({int smsLookbackDays = 90}) async {
     if (!await hasSmsPermission()) {
       await requestSmsPermission();
     }
+
+    await startSmsListener();
 
     int smsScanned = 0;
     int smsImported = 0;
@@ -225,10 +279,7 @@ class SyncService {
     }
 
     if (await hasSmsPermission()) {
-      final smsResult = await syncSms(
-        fullRescan: fullSmsRescan,
-        lookbackDays: smsLookbackDays,
-      );
+      final smsResult = await syncSms(lookbackDays: smsLookbackDays);
       smsScanned = smsResult.scanned;
       smsImported = smsResult.imported;
     }

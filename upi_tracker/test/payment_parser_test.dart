@@ -3,8 +3,9 @@ import 'package:upi_tracker/services/payment_parser.dart';
 
 void main() {
   test('parses debit SMS with Rs amount', () {
-    final parsed = PaymentParser.parseText(
+    final parsed = PaymentParser.parseSms(
       'Rs.250 debited from A/c **1234 on 18-08 via UPI to swiggy@upi Ref 123',
+      address: 'VK-HDFCBK',
     );
     expect(parsed, isNotNull);
     expect(parsed!.amount, 250);
@@ -12,13 +13,17 @@ void main() {
   });
 
   test('ignores credit SMS', () {
-    final parsed = PaymentParser.parseText('Rs.500 credited to your account');
+    final parsed = PaymentParser.parseSms(
+      'Rs.500 credited to your account',
+      address: 'VK-HDFCBK',
+    );
     expect(parsed, isNull);
   });
 
   test('parses INR debited format', () {
-    final parsed = PaymentParser.parseText(
+    final parsed = PaymentParser.parseSms(
       'INR 1,299.50 debited from HDFC Bank A/c paid to Amazon India',
+      address: 'HDFCBK',
     );
     expect(parsed, isNotNull);
     expect(parsed!.amount, 1299.50);
@@ -36,8 +41,9 @@ void main() {
   });
 
   test('parses SBI towards UPI format', () {
-    final parsed = PaymentParser.parseText(
+    final parsed = PaymentParser.parseSms(
       'Dear Customer, Rs.500.00 debited from account XX1234 on 18-Aug-25 towards UPI/SWIGGY/MERCHANT',
+      address: 'SBIUPI',
     );
     expect(parsed, isNotNull);
     expect(parsed!.amount, 500);
@@ -61,6 +67,32 @@ void main() {
     );
     expect(parsed, isNotNull);
     expect(parsed!.amount, 250);
+  });
+
+  test('parses amount-before-currency bank SMS', () {
+    final parsed = PaymentParser.parseSms(
+      '500.00 has been debited from your account on UPI txn to merchant@paytm',
+      address: 'AX-ICICI',
+    );
+    expect(parsed, isNotNull);
+    expect(parsed!.amount, 500);
+  });
+
+  test('parses lenient bank sender SMS', () {
+    final parsed = PaymentParser.parseSms(
+      'UPI txn of Rs 75 to SWIGGY Ref 123456',
+      address: 'VM-HDFCBK',
+    );
+    expect(parsed, isNotNull);
+    expect(parsed!.amount, 75);
+  });
+
+  test('ignores balance inquiry SMS', () {
+    final parsed = PaymentParser.parseSms(
+      'Available balance in your account is Rs 12,500.00',
+      address: 'HDFCBK',
+    );
+    expect(parsed, isNull);
   });
 
   test('ignores OTP notifications', () {

@@ -23,6 +23,7 @@ class PaymentParser {
     RegExp(r'money received', caseSensitive: false),
     RegExp(r'cashback credited', caseSensitive: false),
     RegExp(r'refund (?:of|received)', caseSensitive: false),
+    RegExp(r'reversal of', caseSensitive: false),
   ];
 
   static final List<RegExp> _skipPatterns = [
@@ -34,11 +35,21 @@ class PaymentParser {
     RegExp(r'reward points', caseSensitive: false),
     RegExp(r'reward coupon', caseSensitive: false),
     RegExp(r'win\s+\d', caseSensitive: false),
+    RegExp(r'availab(?:le|ility)\s+bal', caseSensitive: false),
+    RegExp(r'account balance', caseSensitive: false),
+    RegExp(r'bal(?:ance)?\s*(?:is|:)\s*rs', caseSensitive: false),
+    RegExp(r'statement', caseSensitive: false),
+    RegExp(r'emi due', caseSensitive: false),
+    RegExp(r'loan', caseSensitive: false),
   ];
 
   static final List<RegExp> _debitPatterns = [
     RegExp(r'debited', caseSensitive: false),
     RegExp(r'debit of', caseSensitive: false),
+    RegExp(r'has been debited', caseSensitive: false),
+    RegExp(r'is debited', caseSensitive: false),
+    RegExp(r'was debited', caseSensitive: false),
+    RegExp(r'deducted', caseSensitive: false),
     RegExp(r'paid\s+rs', caseSensitive: false),
     RegExp(r'you paid', caseSensitive: false),
     RegExp(r'paid\s+₹', caseSensitive: false),
@@ -48,6 +59,8 @@ class PaymentParser {
     RegExp(r'withdrawn', caseSensitive: false),
     RegExp(r'upi\s+txn', caseSensitive: false),
     RegExp(r'upi/', caseSensitive: false),
+    RegExp(r'upi ref', caseSensitive: false),
+    RegExp(r'upi-/', caseSensitive: false),
     RegExp(r'sent\s+₹', caseSensitive: false),
     RegExp(r'sent\s+rs', caseSensitive: false),
     RegExp(r'transferred\s+₹', caseSensitive: false),
@@ -61,6 +74,9 @@ class PaymentParser {
     RegExp(r'paid successfully', caseSensitive: false),
     RegExp(r'paid to', caseSensitive: false),
     RegExp(r'paid rs', caseSensitive: false),
+    RegExp(r'used for', caseSensitive: false),
+    RegExp(r'charged', caseSensitive: false),
+    RegExp(r'purchased', caseSensitive: false),
   ];
 
   static final List<RegExp> _amountPatterns = [
@@ -68,6 +84,11 @@ class PaymentParser {
     RegExp(r'rs\.?\s*([\d,]+(?:\.\d{1,2})?)', caseSensitive: false),
     RegExp(r'inr\s*([\d,]+(?:\.\d{1,2})?)', caseSensitive: false),
     RegExp(r'amount\s*:?\s*([\d,]+(?:\.\d{1,2})?)', caseSensitive: false),
+    RegExp(r'([\d,]+(?:\.\d{1,2})?)\s*(?:rs\.?|inr|₹)', caseSensitive: false),
+    RegExp(r'for\s+rs\.?\s*([\d,]+(?:\.\d{1,2})?)', caseSensitive: false),
+    RegExp(r'debited\s+(?:for\s+)?(?:inr|rs\.?)\s*([\d,]+(?:\.\d{1,2})?)', caseSensitive: false),
+    RegExp(r'(?:inr|rs\.?)\s*([\d,]+(?:\.\d{1,2})?)\s+(?:has been|is|was)\s+debited', caseSensitive: false),
+    RegExp(r'([\d,]+(?:\.\d{1,2})?)\s+(?:has been|is|was)\s+debited', caseSensitive: false),
   ];
 
   static final List<RegExp> _merchantPatterns = [
@@ -83,6 +104,8 @@ class PaymentParser {
     RegExp(r'merchant\s*:?\s*([A-Za-z0-9 .&@-]+?)(?:\s+on|\s+via|\s+ref|\s*$)', caseSensitive: false),
     RegExp(r'from\s+([A-Za-z0-9 .&@-]{3,48})\s+to\s+([A-Za-z0-9 .&@-]+)', caseSensitive: false),
     RegExp(r'(?:^|\s)to\s+([A-Za-z][A-Za-z0-9 .&@-]{2,48})(?:\s+on|\s+via|\s+ref|\s+upi|\s+at|\s*$)', caseSensitive: false),
+    RegExp(r'upi[/-]([A-Za-z0-9 .&/@-]+?)(?:\s+on|\s+ref|\s+upi|\s+at|\s*$)', caseSensitive: false),
+    RegExp(r'vpa\s+([A-Za-z0-9._@-]+@[A-Za-z0-9._-]+)', caseSensitive: false),
   ];
 
   static final List<RegExp> _upiIndicators = [
@@ -99,6 +122,28 @@ class PaymentParser {
     RegExp(r'payment', caseSensitive: false),
     RegExp(r'debited', caseSensitive: false),
     RegExp(r'spent', caseSensitive: false),
+    RegExp(r'txn', caseSensitive: false),
+    RegExp(r'trf', caseSensitive: false),
+    RegExp(r'transfer', caseSensitive: false),
+  ];
+
+  static final List<RegExp> _bankSenderPatterns = [
+    RegExp(r'hdfc', caseSensitive: false),
+    RegExp(r'sbi', caseSensitive: false),
+    RegExp(r'icici', caseSensitive: false),
+    RegExp(r'axis', caseSensitive: false),
+    RegExp(r'kotak', caseSensitive: false),
+    RegExp(r'yes', caseSensitive: false),
+    RegExp(r'idfc', caseSensitive: false),
+    RegExp(r'bank', caseSensitive: false),
+    RegExp(r'paytm', caseSensitive: false),
+    RegExp(r'phonepe', caseSensitive: false),
+    RegExp(r'^vk-', caseSensitive: false),
+    RegExp(r'^vm-', caseSensitive: false),
+    RegExp(r'^ax-', caseSensitive: false),
+    RegExp(r'^jd-', caseSensitive: false),
+    RegExp(r'^bp-', caseSensitive: false),
+    RegExp(r'upi', caseSensitive: false),
   ];
 
   static const Set<String> _paymentPackages = {
@@ -126,12 +171,39 @@ class PaymentParser {
     'in.amazon.mShop.android.shopping',
   };
 
+  /// Parse bank / UPI SMS — never mixes sender address into payment text.
+  static ParsedPayment? parseSms(String body, {String? address}) {
+    final normalizedBody = _normalize(body);
+    if (normalizedBody.isEmpty) {
+      return null;
+    }
+
+    final strict = _parsePaymentText(normalizedBody, title: null, packageName: null);
+    if (strict != null) {
+      return strict;
+    }
+
+    if (!isPaymentSender(address)) {
+      return null;
+    }
+
+    return _parseLenientPayment(normalizedBody);
+  }
+
   static ParsedPayment? parseText(String body, {String? title, String? packageName}) {
     final combined = _normalize('${title ?? ''} ${body}');
     if (combined.isEmpty) {
       return null;
     }
 
+    return _parsePaymentText(combined, title: title, packageName: packageName);
+  }
+
+  static ParsedPayment? _parsePaymentText(
+    String combined, {
+    String? title,
+    String? packageName,
+  }) {
     if (_skipPatterns.any((p) => p.hasMatch(combined))) {
       return null;
     }
@@ -163,6 +235,46 @@ class PaymentParser {
       category: category,
       isExpense: true,
     );
+  }
+
+  static ParsedPayment? _parseLenientPayment(String body) {
+    if (_skipPatterns.any((p) => p.hasMatch(body))) {
+      return null;
+    }
+
+    final isCredit = _creditPatterns.any((p) => p.hasMatch(body));
+    final isDebit = _debitPatterns.any((p) => p.hasMatch(body));
+    final looksLikePayment = _upiIndicators.any((p) => p.hasMatch(body));
+
+    if (isCredit && !isDebit) {
+      return null;
+    }
+
+    if (!isDebit && !looksLikePayment) {
+      return null;
+    }
+
+    final amount = _extractAmount(body);
+    if (amount == null || amount <= 0) {
+      return null;
+    }
+
+    final merchant = _extractMerchant(body);
+    final category = CategoryDetector.detect(merchant, body);
+
+    return ParsedPayment(
+      amount: amount,
+      merchant: merchant,
+      category: category,
+      isExpense: true,
+    );
+  }
+
+  static bool isPaymentSender(String? address) {
+    if (address == null || address.trim().isEmpty) {
+      return false;
+    }
+    return _bankSenderPatterns.any((p) => p.hasMatch(address.trim()));
   }
 
   static bool isPaymentPackage(String packageName) {
@@ -229,8 +341,10 @@ class PaymentParser {
   }
 
   static bool _looksLikeBankSender(String text) {
-    return RegExp(r'^(vm-|ax-|jd-|vm-|icici|hdfc|sbi|axis|kotak|yes bank)', caseSensitive: false)
-        .hasMatch(text);
+    return RegExp(
+      r'^(vm-|ax-|jd-|vk-|bp-|icici|hdfc|sbi|axis|kotak|yes bank)',
+      caseSensitive: false,
+    ).hasMatch(text);
   }
 
   static String _cleanMerchant(String merchant) {

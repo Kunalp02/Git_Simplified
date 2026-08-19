@@ -32,9 +32,13 @@ class AppState extends ChangeNotifier {
       onImported: () => refresh(silent: true),
     );
 
+    await _sync.startSmsListener(
+      onImported: () => refresh(silent: true),
+    );
+
     if (notificationAccessGranted || smsPermissionGranted) {
       try {
-        final result = await _sync.syncAll(fullSmsRescan: true);
+        final result = await _sync.syncAll();
         _applySyncResult(result);
       } catch (e) {
         error = e.toString();
@@ -148,7 +152,7 @@ class AppState extends ChangeNotifier {
         return;
       }
 
-      final result = await _sync.syncAll(fullSmsRescan: true);
+      final result = await _sync.syncAll();
       _applySyncResult(result);
       await refresh();
     } catch (e) {
