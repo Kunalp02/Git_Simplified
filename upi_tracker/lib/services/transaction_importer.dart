@@ -38,6 +38,14 @@ class TransactionImporter {
       return false;
     }
 
+    if (PaymentParser.isIncomingPayment(detailText)) {
+      return false;
+    }
+
+    if (!PaymentParser.isOutgoingPayment(detailText)) {
+      return false;
+    }
+
     if (await _db.existsSimilarPayment(
       amount: parsed.amount,
       date: eventDate,
@@ -46,6 +54,10 @@ class TransactionImporter {
       source: source,
       detailText: detailText,
     )) {
+      return false;
+    }
+
+    if (!parsed.isExpense) {
       return false;
     }
 

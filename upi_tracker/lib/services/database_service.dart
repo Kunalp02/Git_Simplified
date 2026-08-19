@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart' hide Transaction;
 import '../models/transaction.dart';
 import '../utils/month_range.dart';
 import '../utils/payment_dedupe.dart';
+import 'payment_parser.dart';
 
 class DatabaseService {
   DatabaseService._();
@@ -200,6 +201,29 @@ class DatabaseService {
       final id = transactions[index].id;
       if (id != null) {
         await deleteTransaction(id);
+        removed++;
+      }
+    }
+
+    return removed;
+  }
+
+  /// Removes rows that are incoming money (receiver side) wrongly stored as expenses.
+  Future<int> purgeIncomingExpenses(MonthRange range) async {
+    final transactions = await getTransactions(
+      start: range.start,
+      end: range.endExclusive,
+    );
+
+    int removed = 0;
+    for (final transaction in transactions) {
+      final detail = transaction.detailText;
+      final shouldRemove = !transaction.isExpense ||
+          PaymentParser.isIncomingPayment(detail) ||
+          !PaymentParser.isOutgoingPayment(detail);
+
+      if (shouldRemove && transaction.id != null) {
+        await deleteTransaction(transaction.id!);
         removed++;
       }
     }

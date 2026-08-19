@@ -324,6 +324,7 @@ class SyncService {
       smsImported = smsResult.imported;
     }
 
+    final incomingPurged = await _db.purgeIncomingExpenses(month);
     final duplicatesRemoved = await _db.deduplicateMonth(month);
 
     return SyncResult(
@@ -332,7 +333,7 @@ class SyncService {
       smsImported: smsImported,
       notificationScanned: notificationScanned,
       notificationImported: notificationImported,
-      duplicatesRemoved: duplicatesRemoved,
+      duplicatesRemoved: duplicatesRemoved + incomingPurged,
     );
   }
 

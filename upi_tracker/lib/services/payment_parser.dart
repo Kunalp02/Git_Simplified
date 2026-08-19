@@ -28,6 +28,94 @@ class PaymentParser {
     RegExp(r'reversal of', caseSensitive: false),
   ];
 
+  /// Money coming IN — must not count as spending (e.g. P2P receive on both phones).
+  static final List<RegExp> _incomingPatterns = [
+    RegExp(r'you\s+received', caseSensitive: false),
+    RegExp(r'received\s+(?:₹|rs\.?|inr)', caseSensitive: false),
+    RegExp(r'received\s+[\d,.]+\s+from', caseSensitive: false),
+    RegExp(r'payment\s+received', caseSensitive: false),
+    RegExp(r'credited\s+to', caseSensitive: false),
+    RegExp(r'credited\s+in', caseSensitive: false),
+    RegExp(r'credited\s+from', caseSensitive: false),
+    RegExp(r'has been credited', caseSensitive: false),
+    RegExp(r'added\s+to\s+your', caseSensitive: false),
+    RegExp(r'added\s+to\s+(?:a/c|account)', caseSensitive: false),
+    RegExp(r'incoming\s+(?:upi|transfer|payment)', caseSensitive: false),
+    RegExp(r'sent\s+you', caseSensitive: false),
+    RegExp(r'paid\s+you', caseSensitive: false),
+  ];
+
+  /// Amount-from-person without paid-to (common GPay/PhonePe receive text).
+  static final RegExp _amountFromPersonPattern = RegExp(
+    r'(?:₹|rs\.?|inr)\s*[\d,.]+\s+from\s+[A-Za-z]',
+    caseSensitive: false,
+  );
+
+  /// Clear money going OUT — payer side of P2P / merchant pay.
+  static final List<RegExp> _outgoingPatterns = [
+    RegExp(r'debited', caseSensitive: false),
+    RegExp(r'you\s+paid', caseSensitive: false),
+    RegExp(r'paid\s+to', caseSensitive: false),
+    RegExp(r'paid\s+rs', caseSensitive: false),
+    RegExp(r'paid\s+₹', caseSensitive: false),
+    RegExp(r'trf\s+to', caseSensitive: false),
+    RegExp(r'transfer\s+to', caseSensitive: false),
+    RegExp(r'sent\s+₹', caseSensitive: false),
+    RegExp(r'sent\s+rs', caseSensitive: false),
+    RegExp(r'transferred\s+₹', caseSensitive: false),
+    RegExp(r'towards\s+', caseSensitive: false),
+    RegExp(r'deducted', caseSensitive: false),
+    RegExp(r'withdrawn', caseSensitive: false),
+    RegExp(r'purchase of', caseSensitive: false),
+    RegExp(r'have spent', caseSensitive: false),
+    RegExp(r'spent\s+rs', caseSensitive: false),
+  ];
+
+  /// Incoming payment (credit / receive) — never treat as expense.
+  static bool isIncomingPayment(String text) {
+    final normalized = _normalize(text);
+    if (normalized.isEmpty) {
+      return false;
+    }
+
+    if (_amountFromPersonPattern.hasMatch(normalized)) {
+      final hasPaidTo = RegExp(r'paid\s+to|trf\s+to|transfer\s+to|towards\s+', caseSensitive: false)
+          .hasMatch(normalized);
+      if (!hasPaidTo) {
+        return true;
+      }
+    }
+
+    final hasIncomingSignal =
+        _incomingPatterns.any((p) => p.hasMatch(normalized)) ||
+        _creditPatterns.any((p) => p.hasMatch(normalized));
+
+    if (!hasIncomingSignal) {
+      return false;
+    }
+
+    return !_hasOutgoingSignal(normalized);
+  }
+
+  /// Money going OUT — required before we record an expense.
+  static bool isOutgoingPayment(String text) {
+    final normalized = _normalize(text);
+    if (normalized.isEmpty) {
+      return false;
+    }
+
+    if (isIncomingPayment(normalized)) {
+      return false;
+    }
+
+    return _hasOutgoingSignal(normalized);
+  }
+
+  static bool _hasOutgoingSignal(String normalized) {
+    return _outgoingPatterns.any((p) => p.hasMatch(normalized)) ||
+        _debitPatterns.any((p) => p.hasMatch(normalized));
+  }
+
   static bool _shouldSkip(String text) {
     final hardSkip = [
       RegExp(r'\botp\b', caseSensitive: false),
@@ -229,6 +317,10 @@ class PaymentParser {
       return null;
     }
 
+    if (isIncomingPayment(normalized)) {
+      return null;
+    }
+
     final amount = _extractAmount(normalized);
     if (amount == null || amount <= 0) {
       return null;
@@ -239,6 +331,10 @@ class PaymentParser {
         _upiIndicators.any((p) => p.hasMatch(normalized));
 
     if (!hasPaymentSignal) {
+      return null;
+    }
+
+    if (!isOutgoingPayment(normalized)) {
       return null;
     }
 
@@ -253,9 +349,7 @@ class PaymentParser {
   }
 
   static bool _isCreditOnly(String text) {
-    final isCredit = _creditPatterns.any((p) => p.hasMatch(text));
-    final isDebit = _debitPatterns.any((p) => p.hasMatch(text));
-    return isCredit && !isDebit;
+    return isIncomingPayment(text);
   }
 
   static final List<RegExp> _referencePatterns = [
@@ -362,21 +456,16 @@ class PaymentParser {
       return null;
     }
 
-    final fromPaymentApp = packageName != null && _isPaymentRelatedPackage(packageName);
-    final isCredit = _creditPatterns.any((p) => p.hasMatch(combined));
-    final isDebit = _debitPatterns.any((p) => p.hasMatch(combined));
-    final looksLikePayment = _upiIndicators.any((p) => p.hasMatch(combined));
+    if (isIncomingPayment(combined)) {
+      return null;
+    }
 
-    if (isCredit && !isDebit) {
+    if (!isOutgoingPayment(combined)) {
       return null;
     }
 
     final amount = _extractAmount(combined);
     if (amount == null || amount <= 0) {
-      return null;
-    }
-
-    if (!isDebit && !looksLikePayment && !fromPaymentApp) {
       return null;
     }
 
@@ -397,15 +486,11 @@ class PaymentParser {
       return null;
     }
 
-    final isCredit = _creditPatterns.any((p) => p.hasMatch(body));
-    final isDebit = _debitPatterns.any((p) => p.hasMatch(body));
-    final looksLikePayment = _upiIndicators.any((p) => p.hasMatch(body));
-
-    if (isCredit && !isDebit) {
+    if (isIncomingPayment(body)) {
       return null;
     }
 
-    if (!isDebit && !looksLikePayment) {
+    if (!isOutgoingPayment(body)) {
       return null;
     }
 

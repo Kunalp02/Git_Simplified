@@ -104,4 +104,67 @@ void main() {
     );
     expect(parsed, isNull);
   });
+
+  test('ignores GPay you received P2P payment', () {
+    const gpay = 'com.google.android.apps.nbu.paisa.user';
+    final parsed = PaymentParser.parseText(
+      'You received ₹1 from Kunal',
+      packageName: gpay,
+    );
+    expect(parsed, isNull);
+  });
+
+  test('ignores received amount with payment successful combo on receiver', () {
+    const gpay = 'com.google.android.apps.nbu.paisa.user';
+    final parsed = PaymentParser.parseText(
+      'Received ₹1 from Kunal Payment successful',
+      title: 'Google Pay',
+      packageName: gpay,
+    );
+    expect(parsed, isNull);
+  });
+
+  test('ignores bank SMS credited from person', () {
+    final parsed = PaymentParser.parseSmsAggressive(
+      'Rs.1 credited to your account from VPA kunal@paytm on 19-Aug-26',
+      address: 'VK-SBIUPI-S',
+    );
+    expect(parsed, isNull);
+  });
+
+  test('parses GPay paid to person as expense', () {
+    const gpay = 'com.google.android.apps.nbu.paisa.user';
+    final parsed = PaymentParser.parseText(
+      'Payment successful ₹1 paid to Kunal',
+      packageName: gpay,
+    );
+    expect(parsed, isNotNull);
+    expect(parsed!.amount, 1);
+    expect(parsed.isExpense, isTrue);
+  });
+
+  test('ignores GPay bare amount from person without received keyword', () {
+    const gpay = 'com.google.android.apps.nbu.paisa.user';
+    final parsed = PaymentParser.parseText(
+      '₹1 from Kunal',
+      title: 'Google Pay',
+      packageName: gpay,
+    );
+    expect(parsed, isNull);
+  });
+
+  test('ignores PhonePe received from person', () {
+    const phonepe = 'com.phonepe.app';
+    final parsed = PaymentParser.parseText(
+      'Rs.1 from Kunal',
+      packageName: phonepe,
+    );
+    expect(parsed, isNull);
+  });
+
+  test('isOutgoingPayment required for expense parse', () {
+    expect(PaymentParser.isOutgoingPayment('Payment successful ₹1 paid to Kunal'), isTrue);
+    expect(PaymentParser.isOutgoingPayment('₹1 from Kunal'), isFalse);
+    expect(PaymentParser.isOutgoingPayment('You received ₹1 from Kunal'), isFalse);
+  });
 }
