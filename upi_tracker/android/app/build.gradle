@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.upitracker.upi_tracker"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

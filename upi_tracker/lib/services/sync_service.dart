@@ -3,7 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telephony/telephony.dart';
 
 import '../models/app_settings.dart';
+import '../models/sync_result.dart';
 import '../models/transaction.dart';
+import 'active_notification_reader.dart';
 import 'database_service.dart';
 import 'notification_sync_service.dart';
 import 'payment_parser.dart';
@@ -15,6 +17,7 @@ class SyncService {
   final Telephony _telephony = Telephony.instance;
   final DatabaseService _db = DatabaseService.instance;
   final NotificationSyncService _notifications = NotificationSyncService.instance;
+  final ActiveNotificationReader _activeNotifications = ActiveNotificationReader.instance;
 
   static const _prefsDailyBudgetKey = 'daily_budget';
   static const _prefsMonthlyBudgetKey = 'monthly_budget';
@@ -51,18 +54,68 @@ class SyncService {
     await prefs.setDouble(_prefsMonthlyBudgetKey, settings.monthlyBudget);
   }
 
-  Future<int> syncSms({int lookbackDays = 90}) async {
+  DateTime _normalizeSmsDate(int? raw, DateTime fallback) {
+    if (raw == null) {
+      return fallback;
+    }
+    final ms = raw < 1000000000000 ? raw * 1000 : raw;
+    return DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  String _smsDedupeKey(String body, DateTime smsDate, String? address) {
+    final sender = (address ?? '').trim();
+    return 'sms:$sender:${smsDate.millisecondsSinceEpoch}:$body';
+  }
+
+  Future<bool> _importParsedPayment({
+    required ParsedPayment parsed,
+    required String dedupeKey,
+    required DateTime eventDate,
+    required String source,
+  }) async {
+    if (await _db.existsByDedupeKey(dedupeKey)) {
+      return false;
+    }
+
+    if (await _db.existsNearDuplicate(parsed.amount, eventDate, merchant: parsed.merchant)) {
+      return false;
+    }
+
+    final now = DateTime.now();
+    final transaction = Transaction(
+      amount: parsed.amount,
+      merchant: parsed.merchant,
+      category: parsed.category,
+      rawSms: dedupeKey,
+      smsDate: eventDate,
+      createdAt: now,
+      source: source,
+      isExpense: parsed.isExpense,
+    );
+
+    final id = await _db.insertTransaction(transaction);
+    return id > 0;
+  }
+
+  Future<({int scanned, int imported})> syncSms({
+    bool fullRescan = true,
+    int lookbackDays = 30,
+    int overlapDays = 2,
+  }) async {
     if (!await hasSmsPermission()) {
-      return 0;
+      return (scanned: 0, imported: 0);
     }
 
     final prefs = await SharedPreferences.getInstance();
     final lastSyncMs = prefs.getInt(_prefsLastSmsSyncKey);
     final now = DateTime.now();
 
-    final start = lastSyncMs != null
-        ? DateTime.fromMillisecondsSinceEpoch(lastSyncMs)
-        : now.subtract(Duration(days: lookbackDays));
+    final start = fullRescan
+        ? now.subtract(Duration(days: lookbackDays))
+        : lastSyncMs != null
+            ? DateTime.fromMillisecondsSinceEpoch(lastSyncMs)
+                .subtract(Duration(days: overlapDays))
+            : now.subtract(Duration(days: lookbackDays));
 
     final messages = await _telephony.getInboxSms(
       columns: [SmsColumn.ADDRESS, SmsColumn.BODY, SmsColumn.DATE],
@@ -80,58 +133,112 @@ class SyncService {
         continue;
       }
 
-      final dedupeKey = 'sms:$body';
+      final smsDate = _normalizeSmsDate(message.date, now);
+      final dedupeKey = _smsDedupeKey(body, smsDate, message.address);
+
       if (await _db.existsByDedupeKey(dedupeKey)) {
         continue;
       }
 
-      final parsed = PaymentParser.parseText(body);
+      final parsed = PaymentParser.parseText(body, title: message.address);
       if (parsed == null) {
         continue;
       }
 
-      final smsDate = message.date != null
-          ? DateTime.fromMillisecondsSinceEpoch(message.date!)
-          : now;
-
-      if (await _db.existsNearDuplicate(parsed.amount, smsDate)) {
-        continue;
-      }
-
-      final transaction = Transaction(
-        amount: parsed.amount,
-        merchant: parsed.merchant,
-        category: parsed.category,
-        rawSms: dedupeKey,
-        smsDate: smsDate,
-        createdAt: now,
+      if (await _importParsedPayment(
+        parsed: parsed,
+        dedupeKey: dedupeKey,
+        eventDate: smsDate,
         source: 'sms',
-        isExpense: parsed.isExpense,
-      );
-
-      final id = await _db.insertTransaction(transaction);
-      if (id > 0) {
+      )) {
         imported++;
       }
     }
 
     await prefs.setInt(_prefsLastSmsSyncKey, now.millisecondsSinceEpoch);
-    return imported;
+    return (scanned: messages.length, imported: imported);
   }
 
-  /// Primary sync: notification listener + optional SMS backfill.
-  Future<int> syncAll({int smsLookbackDays = 90}) async {
+  Future<({int scanned, int imported})> syncActiveNotifications() async {
+    if (!await hasNotificationPermission()) {
+      return (scanned: 0, imported: 0);
+    }
+
+    final notifications = await _activeNotifications.fetchActiveNotifications();
     int imported = 0;
+
+    for (final notification in notifications) {
+      if (!notification.isPaymentRelated) {
+        continue;
+      }
+
+      final dedupeKey = notification.id.isNotEmpty
+          ? 'notif:${notification.id}'
+          : 'notif:${notification.packageName}:${notification.title}:${notification.text}:${notification.postTimeMs}';
+
+      final parsed = PaymentParser.parseText(
+        notification.text,
+        title: notification.title,
+        packageName: notification.packageName,
+      );
+
+      if (parsed == null) {
+        continue;
+      }
+
+      final eventDate = notification.postTimeMs > 0
+          ? DateTime.fromMillisecondsSinceEpoch(notification.postTimeMs)
+          : DateTime.now();
+
+      if (await _importParsedPayment(
+        parsed: parsed,
+        dedupeKey: dedupeKey,
+        eventDate: eventDate,
+        source: 'notification',
+      )) {
+        imported++;
+      }
+    }
+
+    return (scanned: notifications.length, imported: imported);
+  }
+
+  /// Primary sync: notification backfill + SMS inbox rescan.
+  Future<SyncResult> syncAll({
+    bool fullSmsRescan = true,
+    int smsLookbackDays = 30,
+  }) async {
+    if (!await hasSmsPermission()) {
+      await requestSmsPermission();
+    }
+
+    int smsScanned = 0;
+    int smsImported = 0;
+    int notificationScanned = 0;
+    int notificationImported = 0;
 
     if (await hasNotificationPermission()) {
       await _notifications.startService();
+      final notifResult = await syncActiveNotifications();
+      notificationScanned = notifResult.scanned;
+      notificationImported = notifResult.imported;
     }
 
     if (await hasSmsPermission()) {
-      imported += await syncSms(lookbackDays: smsLookbackDays);
+      final smsResult = await syncSms(
+        fullRescan: fullSmsRescan,
+        lookbackDays: smsLookbackDays,
+      );
+      smsScanned = smsResult.scanned;
+      smsImported = smsResult.imported;
     }
 
-    return imported;
+    return SyncResult(
+      smsScanned: smsScanned,
+      smsImported: smsImported,
+      notificationScanned: notificationScanned,
+      notificationImported: notificationImported,
+    );
   }
 
   Future<void> clearAllHistory() async {

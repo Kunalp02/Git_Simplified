@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/app_settings.dart';
+import '../models/sync_result.dart';
 import '../models/transaction.dart';
 import '../services/database_service.dart';
 import '../services/sync_service.dart';
@@ -11,7 +12,9 @@ class AppState extends ChangeNotifier {
 
   bool loading = false;
   String? error;
+  String? syncMessage;
   int lastImportedCount = 0;
+  SyncResult? lastSyncResult;
   bool notificationAccessGranted = false;
   bool smsPermissionGranted = false;
   AppSettings settings = const AppSettings();
@@ -31,13 +34,34 @@ class AppState extends ChangeNotifier {
 
     if (notificationAccessGranted || smsPermissionGranted) {
       try {
-        lastImportedCount = await _sync.syncAll();
+        final result = await _sync.syncAll(fullSmsRescan: true);
+        _applySyncResult(result);
       } catch (e) {
         error = e.toString();
       }
     }
 
     await refresh();
+  }
+
+  void _applySyncResult(SyncResult result) {
+    lastSyncResult = result;
+    lastImportedCount = result.totalImported;
+    syncMessage = _formatSyncMessage(result);
+  }
+
+  String _formatSyncMessage(SyncResult result) {
+    if (result.totalImported > 0) {
+      return 'Imported ${result.totalImported} payment(s): '
+          '${result.notificationImported} from notifications, ${result.smsImported} from SMS.';
+    }
+
+    if (result.smsScanned > 0 || result.notificationScanned > 0) {
+      return 'Sync complete. Scanned ${result.notificationScanned} notifications and '
+          '${result.smsScanned} SMS — no new payments found (already imported or not recognized).';
+    }
+
+    return 'Sync complete. Grant notification access or SMS permission if nothing was scanned.';
   }
 
   Future<void> _refreshPermissionStatus() async {
@@ -91,18 +115,31 @@ class AppState extends ChangeNotifier {
     await _refreshPermissionStatus();
     if (notificationAccessGranted) {
       await _sync.startNotificationListener(onImported: () => refresh(silent: true));
-      await _sync.syncAll();
+      await syncAll();
     }
+    notifyListeners();
+  }
+
+  Future<void> requestSmsPermission() async {
+    await _sync.requestSmsPermission();
+    await _refreshPermissionStatus();
     notifyListeners();
   }
 
   Future<void> syncAll() async {
     loading = true;
     error = null;
+    syncMessage = null;
     notifyListeners();
 
     try {
       await _refreshPermissionStatus();
+
+      if (!notificationAccessGranted && !smsPermissionGranted) {
+        final smsGranted = await _sync.requestSmsPermission();
+        smsPermissionGranted = smsGranted;
+        await _refreshPermissionStatus();
+      }
 
       if (!notificationAccessGranted && !smsPermissionGranted) {
         error = 'Enable Notification Access (recommended) or SMS permission in Settings.';
@@ -111,7 +148,8 @@ class AppState extends ChangeNotifier {
         return;
       }
 
-      lastImportedCount = await _sync.syncAll();
+      final result = await _sync.syncAll(fullSmsRescan: true);
+      _applySyncResult(result);
       await refresh();
     } catch (e) {
       error = e.toString();
@@ -123,11 +161,13 @@ class AppState extends ChangeNotifier {
   Future<void> clearAllHistory() async {
     loading = true;
     error = null;
+    syncMessage = null;
     notifyListeners();
 
     try {
       await _sync.clearAllHistory();
       lastImportedCount = 0;
+      lastSyncResult = null;
       await refresh();
     } catch (e) {
       error = e.toString();

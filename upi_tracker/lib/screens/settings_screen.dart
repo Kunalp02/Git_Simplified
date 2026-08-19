@@ -289,9 +289,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: AppLayout.gapSm),
         _settingsTile(
+          icon: Icons.sms_rounded,
+          title: 'Enable SMS permission',
+          subtitle: 'Backup import from bank / UPI SMS inbox',
+          iconColor: const Color(0xFF0EA5E9),
+          onTap: state.requestSmsPermission,
+        ),
+        const SizedBox(height: AppLayout.gapSm),
+        _settingsTile(
           icon: Icons.sync_rounded,
           title: 'Sync now',
-          subtitle: 'Refresh from notifications + SMS inbox',
+          subtitle: state.syncMessage ?? 'Re-scan notifications + last 30 days of SMS',
           iconColor: const Color(0xFF8B5CF6),
           onTap: state.loading ? () {} : state.syncAll,
         ),

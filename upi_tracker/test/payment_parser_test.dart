@@ -35,6 +35,34 @@ void main() {
     expect(parsed.merchant.toLowerCase(), contains('chai'));
   });
 
+  test('parses SBI towards UPI format', () {
+    final parsed = PaymentParser.parseText(
+      'Dear Customer, Rs.500.00 debited from account XX1234 on 18-Aug-25 towards UPI/SWIGGY/MERCHANT',
+    );
+    expect(parsed, isNotNull);
+    expect(parsed!.amount, 500);
+  });
+
+  test('parses PhonePe paid format', () {
+    final parsed = PaymentParser.parseText(
+      'Paid Rs.99 to Swiggy',
+      packageName: 'com.phonepe.app',
+    );
+    expect(parsed, isNotNull);
+    expect(parsed!.amount, 99);
+    expect(parsed.merchant.toLowerCase(), contains('swiggy'));
+  });
+
+  test('parses title-only GPay notification', () {
+    final parsed = PaymentParser.parseText(
+      '',
+      title: 'Paid ₹250 to Amazon Pay',
+      packageName: 'com.google.android.apps.nbu.paisa.user',
+    );
+    expect(parsed, isNotNull);
+    expect(parsed!.amount, 250);
+  });
+
   test('ignores OTP notifications', () {
     final parsed = PaymentParser.parseText(
       'Your OTP for transaction is 123456',

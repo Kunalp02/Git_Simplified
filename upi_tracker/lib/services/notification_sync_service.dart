@@ -57,22 +57,50 @@ class NotificationSyncService {
     });
   }
 
+  String _dedupeKey(SmartNotification event) {
+    if (event.id.isNotEmpty) {
+      return 'notif:${event.id}';
+    }
+    final receivedAt = event.receivedAt.trim();
+    return 'notif:${event.packageName}:${event.title}:${event.text}:$receivedAt';
+  }
+
+  String _combinedNotificationText(SmartNotification event) {
+    final title = event.title.trim();
+    final text = event.text.trim();
+    if (title.isEmpty) {
+      return text;
+    }
+    if (text.isEmpty) {
+      return title;
+    }
+    if (title == text) {
+      return title;
+    }
+    return '$title $text';
+  }
+
   Future<void> _handleNotification(SmartNotification event) async {
-    if (event.packageName == 'connected') {
+    if (event.packageName == 'connected' || event.packageName == 'disconnected') {
       return;
     }
 
-    if (event.packageName.isEmpty || event.id.isEmpty) {
+    if (event.packageName.isEmpty) {
       return;
     }
 
-    final dedupeKey = 'notif:${event.packageName}:${event.id}';
+    final combined = _combinedNotificationText(event);
+    if (combined.isEmpty) {
+      return;
+    }
+
+    final dedupeKey = _dedupeKey(event);
     if (await _db.existsByDedupeKey(dedupeKey)) {
       return;
     }
 
     final parsed = PaymentParser.parseText(
-      event.text,
+      combined,
       title: event.title,
       packageName: event.packageName,
     );
@@ -82,7 +110,7 @@ class NotificationSyncService {
     }
 
     final eventDate = _parseEventDate(event.receivedAt);
-    if (await _db.existsNearDuplicate(parsed.amount, eventDate)) {
+    if (await _db.existsNearDuplicate(parsed.amount, eventDate, merchant: parsed.merchant)) {
       return;
     }
 
@@ -110,7 +138,23 @@ class NotificationSyncService {
       return DateTime.now();
     }
     final parsed = DateTime.tryParse(receivedAt);
-    return parsed ?? DateTime.now();
+    if (parsed != null) {
+      return parsed;
+    }
+
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$').firstMatch(receivedAt);
+    if (match != null) {
+      return DateTime(
+        int.parse(match.group(1)!),
+        int.parse(match.group(2)!),
+        int.parse(match.group(3)!),
+        int.parse(match.group(4)!),
+        int.parse(match.group(5)!),
+        int.parse(match.group(6)!),
+      );
+    }
+
+    return DateTime.now();
   }
 
   Future<void> dispose() async {

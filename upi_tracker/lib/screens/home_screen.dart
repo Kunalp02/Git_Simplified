@@ -19,7 +19,9 @@ class HomeScreen extends StatelessWidget {
 
     return RefreshIndicator(
       color: AppColors.primary,
-      onRefresh: state.refresh,
+      onRefresh: () async {
+        await state.syncAll();
+      },
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
@@ -59,6 +61,29 @@ class HomeScreen extends StatelessWidget {
                                 state.error!,
                                 style: const TextStyle(
                                   color: AppColors.danger,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (state.syncMessage != null && state.error == null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppLayout.gapSm),
+                      child: GlassCard(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.info_outline, color: AppColors.primary, size: 22),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                state.syncMessage!,
+                                style: const TextStyle(
+                                  color: AppColors.textSecondary,
                                   height: 1.4,
                                 ),
                               ),

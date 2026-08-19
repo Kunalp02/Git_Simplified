@@ -59,11 +59,23 @@ class DatabaseService {
   Future<bool> existsNearDuplicate(
     double amount,
     DateTime date, {
+    String? merchant,
     Duration window = const Duration(minutes: 15),
   }) async {
     final db = await database;
     final start = date.millisecondsSinceEpoch - window.inMilliseconds;
     final end = date.millisecondsSinceEpoch + window.inMilliseconds;
+
+    if (merchant != null && merchant.trim().isNotEmpty && merchant != 'Unknown merchant') {
+      final rows = await db.query(
+        'transactions',
+        where: 'amount = ? AND merchant = ? AND sms_date >= ? AND sms_date <= ?',
+        whereArgs: [amount, merchant, start, end],
+        limit: 1,
+      );
+      return rows.isNotEmpty;
+    }
+
     final rows = await db.query(
       'transactions',
       where: 'amount = ? AND sms_date >= ? AND sms_date <= ?',
